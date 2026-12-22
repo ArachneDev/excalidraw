@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ImageMagick policy for edit_image (installed over /etc/ImageMagick-7/policy.xml by the
+     Containerfile). Deny by default: only PNG, JPEG, GIF and WebP, INFO (text about an image), no delegates (external
+     programs), no URL, text, MVG, SVG or other coders, no indirect @file reads, small limits. -->
+<policymap>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="module" rights="none" pattern="*"/>
+  <policy domain="module" rights="read|write" pattern="{PNG,JPEG,GIF,WEBP,INFO}"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="coder" rights="read|write" pattern="{PNG,JPEG,JPG,GIF,WEBP,INFO}"/>
+  <policy domain="path" rights="none" pattern="@*"/>
+  <policy domain="filter" rights="none" pattern="*"/>
+  <policy domain="resource" name="memory" value="256MiB"/>
+  <policy domain="resource" name="map" value="256MiB"/>
+  <policy domain="resource" name="disk" value="0"/>
+  <policy domain="resource" name="area" value="64MP"/>
+  <policy domain="resource" name="width" value="16KP"/>
+  <policy domain="resource" name="height" value="16KP"/>
+  <policy domain="resource" name="list-length" value="32"/>
+  <policy domain="resource" name="time" value="30"/>
+  <policy domain="resource" name="thread" value="2"/>
+  <policy domain="system" name="max-memory-request" value="256MiB"/>
+</policymap>

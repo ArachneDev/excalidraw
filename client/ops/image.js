@@ -25,3 +25,25 @@ export async function image(api, { file, x, y, width = 400, id, frame }) {
   const touched = scene.commit();
   return { created: touched.filter((e) => e.id === el.id).map(summary), elements: touched };
 }
+
+/** Swap in an edited picture (server/claude/image-edit.js), keeping its scale; or place it beside. */
+export function replaceImage(api, { id, file, before, after, copy }) {
+  const scene = new Scene(api);
+  const el = scene.get(id);
+  if (!el || el.type !== "image") throw new Error(`${id} isn't a picture`);
+  const scale = el.width / (before.w || 1);
+  const width = after.w * scale, height = after.h * scale;
+  api.addFiles([file]);
+  let targetId = id;
+  if (copy) {
+    const [c] = convertToExcalidrawElements([{ type: "image", fileId: file.id, x: el.x + el.width + 40, y: el.y, width, height }]);
+    scene.put({ ...c, status: "saved", customData: { by: "claude" } });
+    setFrame(scene, c, el.frameId);
+    targetId = c.id;
+  } else {
+    // EXCALIDRAW-INTERNAL: image elements' crop field (0.18) refers to the old picture's pixels.
+    scene.update(id, { fileId: file.id, width, height, crop: null, status: "saved" });
+  }
+  const touched = scene.commit();
+  return { created: touched.filter((e) => e.id === targetId).map(summary), elements: touched };
+}

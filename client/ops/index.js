@@ -9,12 +9,12 @@ import { diagram, mermaid } from "./diagram.js";
 import { check, screenshot } from "./check.js";
 import { placeholder, fill } from "./lookup.js";
 import { insertLibrary } from "./library.js";
-import { image } from "./image.js";
+import { image, replaceImage } from "./image.js";
 import { plugin } from "./plugins.js";
 
 export { helpers, registerPlugins } from "./plugins.js";
 
-const OPS = { add, update, delete: del, arrange, group, diagram, mermaid, check, screenshot, placeholder, fill, insertLibrary, image, plugin };
+const OPS = { add, update, delete: del, arrange, group, diagram, mermaid, check, screenshot, placeholder, fill, insertLibrary, image, replaceImage, plugin };
 
 export async function runOp(api, op, args) {
   if (!api) throw new Error("The canvas isn't ready in the browser yet.");

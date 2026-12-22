@@ -1,7 +1,7 @@
 // Entry point: settings, secrets, the Access check, then the server.
 import { loadConfig, loadSecrets } from "./config.js";
-import { makeAccessCheck } from "./access.js";
-import { createApp } from "./app.js";
+import { makeAccessCheck } from "./http/access.js";
+import { createApp } from "./http/app.js";
 
 let app;
 try {

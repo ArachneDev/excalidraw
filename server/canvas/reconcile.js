@@ -1,3 +1,4 @@
+// EXCALIDRAW-INTERNAL: a port of data/reconcile.ts; diff it against the new version.
 // Merge rule ported from upstream Excalidraw v0.18.1 packages/excalidraw/data/reconcile.ts (MIT):
 // the higher version wins; on a tie the lower versionNonce wins. Order follows the
 // fractional `index` (string compare), elements without one go last.

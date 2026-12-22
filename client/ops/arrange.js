@@ -1,0 +1,49 @@
+// Ops that tidy elements: rows, columns, grids, alignment, groups.
+import { update } from "./edit.js";
+import { Scene, bbox, randomId } from "./scene.js";
+
+export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
+  const scene = new Scene(api);
+  const els = ids.map((id) => scene.get(id)).filter(Boolean);
+  if (els.length < 2) throw new Error("arrange needs at least two existing elements");
+  const boxes = els.map((e) => ({ id: e.id, ...bbox(e) }));
+  const minX = Math.min(...boxes.map((b) => b.x)), minY = Math.min(...boxes.map((b) => b.y));
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w)), maxY = Math.max(...boxes.map((b) => b.y + b.h));
+  const changes = [];
+  if (kind === "row" || kind === "column" || kind === "grid") {
+    const cols = kind === "row" ? boxes.length : kind === "column" ? 1 : columns || Math.ceil(Math.sqrt(boxes.length));
+    const colW = Math.max(...boxes.map((b) => b.w)), rowH = Math.max(...boxes.map((b) => b.h));
+    let x = minX, y = minY;
+    boxes.forEach((b, i) => {
+      if (kind === "row") { changes.push({ id: b.id, x, y: minY }); x += b.w + gap; }
+      else if (kind === "column") { changes.push({ id: b.id, x: minX, y }); y += b.h + gap; }
+      else changes.push({ id: b.id, x: minX + (i % cols) * (colW + gap), y: minY + Math.floor(i / cols) * (rowH + gap) });
+    });
+  } else if (kind === "align-left") boxes.forEach((b) => changes.push({ id: b.id, x: minX }));
+  else if (kind === "align-top") boxes.forEach((b) => changes.push({ id: b.id, y: minY }));
+  else if (kind === "align-center-x") { const cx = (minX + maxX) / 2; boxes.forEach((b) => changes.push({ id: b.id, x: cx - b.w / 2 })); }
+  else if (kind === "align-center-y") { const cy = (minY + maxY) / 2; boxes.forEach((b) => changes.push({ id: b.id, y: cy - b.h / 2 })); }
+  else if (kind === "distribute-x" || kind === "distribute-y") {
+    const horiz = kind === "distribute-x";
+    const sorted = [...boxes].sort((a, b) => (horiz ? a.x - b.x : a.y - b.y));
+    const total = sorted.reduce((s, b) => s + (horiz ? b.w : b.h), 0);
+    const span = horiz ? maxX - minX : maxY - minY;
+    const space = (span - total) / (sorted.length - 1);
+    let pos = horiz ? minX : minY;
+    for (const b of sorted) { changes.push(horiz ? { id: b.id, x: pos } : { id: b.id, y: pos }); pos += (horiz ? b.w : b.h) + space; }
+  }
+  return update(api, { changes });
+}
+
+export function group(api, { ids, ungroup }) {
+  const scene = new Scene(api);
+  const els = ids.map((id) => scene.get(id)).filter(Boolean);
+  const gid = randomId();
+  for (const el of els) {
+    const groupIds = ungroup ? (el.groupIds || []).slice(0, -1) : [...(el.groupIds || []), gid];
+    scene.update(el.id, { groupIds });
+    const t = scene.boundText(el);
+    if (t) scene.update(t.id, { groupIds });
+  }
+  return { message: ungroup ? `Ungrouped ${els.length}.` : `Grouped ${els.length} as ${gid}.`, elements: scene.commit() };
+}

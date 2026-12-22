@@ -37,6 +37,11 @@ export class CanvasAgent {
     return { running: !!this.run, lookups: this.lookups ? this.lookups.pending() : 0, sessionActive: !!this.session, model: this.session?.model || null, usage: this.run?.tokens || null, today: this.usage.today() };
   }
   pushState() { this.broadcast({ t: "runState", ...this.state() }); }
+  /** Store a picture Claude adds; the driving tab gets it with the op, other tabs now. */
+  addFile(file) {
+    if (this.store.addFiles(this.canvasId, { [file.id]: file })) this.hub.broadcast(this.canvasId, { t: "files", files: { [file.id]: file } }, this.hub.driver(this.canvasId, this.run?.driver));
+  }
+
   log(entry) { this.store.appendChat(this.canvasId, entry); this.broadcast({ t: "chat", entry: { ...entry, at: Date.now() } }); }
 
   /** Run something in the owner's tab; elements it returns are stored and sent to other tabs at once. */

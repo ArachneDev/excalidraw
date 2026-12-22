@@ -13,13 +13,18 @@ RUN npm prune --omit=dev
 
 FROM docker.io/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # git and ssh for the notes repo (over ssh.github.com:443; port 22 is blocked).
-RUN apk add --no-cache git openssh-client \
+# ImageMagick for edit_image: PNG and GIF are built in, plus JPEG and WebP; nothing else.
+RUN apk add --no-cache git openssh-client imagemagick imagemagick-jpeg imagemagick-webp \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/dist ./dist
 COPY package.json ./
 COPY server ./server
+# Our deny-by-default ImageMagick policy; the build fails if magick doesn't load it.
+RUN cp server/claude/imagemagick/policy.xml /etc/ImageMagick-7/policy.xml \
+ && magick -list policy | grep -q 'pattern: {PNG,JPEG,GIF,WEBP,INFO}' \
+ && ! magick txt:/etc/hostname info: >/dev/null 2>&1
 COPY prompts ./prompts
 COPY plugins ./plugins
 ARG VERSION=dev

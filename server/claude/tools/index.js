@@ -8,6 +8,7 @@ import { readTools } from "./read.js";
 import { drawTools } from "./draw.js";
 import { researchTools } from "./research.js";
 import { libraryTools } from "./library.js";
+import { imageTools } from "./images.js";
 import { pluginTools, PLUGIN_ACTIONS } from "./plugins.js";
 import { notesTools } from "./notes.js";
 
@@ -24,11 +25,13 @@ export const toolName = (n) => `mcp__${CANVAS_SERVER}__${n}`;
  *   notes: { update(edit) }
  *   library: Library (server/library.js)
  *   pointAt(elements)  move Claude's cursor
+ *   root(): the project folder; webEnabled(): the chat's web toggle
+ *   addFile(file): store a picture and send it to the other tabs
  * }
  */
 export function makeCanvasServer(ctx) {
   const run = (op, args, slow = false) => ctx.op(op, args, { slow });
-  const tools = [readTools, drawTools, researchTools, libraryTools, pluginTools, notesTools].flatMap((group) => group(ctx, run));
+  const tools = [readTools, drawTools, imageTools, researchTools, libraryTools, pluginTools, notesTools].flatMap((group) => group(ctx, run));
 
   // Errors thrown by a write become readable tool errors, so Claude can react.
   const wrapped = tools.map((t) => ({
@@ -47,7 +50,7 @@ export function makeCanvasServer(ctx) {
 
 export const CANVAS_TOOL_NAMES = [
   "get_scene", "find_space", "check_layout", "get_screenshot",
-  "add_elements", "add_diagram", "add_mermaid", "update_elements", "arrange", "group", "delete_elements",
+  "add_elements", "add_diagram", "add_mermaid", "add_image", "edit_image", "update_elements", "arrange", "group", "delete_elements",
   "research", "research_status", "library_list", "insert_library_item",
   ...(PLUGIN_ACTIONS.length ? ["plugin_action"] : []), "update_agent_notes",
 ].map(toolName);

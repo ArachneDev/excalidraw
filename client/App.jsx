@@ -130,7 +130,10 @@ function Canvas({ canvasId }) {
   const onChange = (elements, appState) => {
     syncRef.current?.changed();
     plugins.changed();
-    if (appState?.theme && appState.theme !== localStorage.getItem("theme")) localStorage.setItem("theme", appState.theme);
+    if (appState?.theme && appState.theme !== document.documentElement.dataset.theme) {
+      localStorage.setItem("theme", appState.theme);
+      document.documentElement.dataset.theme = appState.theme; // the page around the canvas follows
+    }
   };
 
   return (

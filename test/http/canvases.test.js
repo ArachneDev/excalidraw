@@ -12,7 +12,9 @@ test("canvases: create, list, rename, two tabs stay in sync, files saved", async
   const c = await send("POST", "/api/canvases", { name: "Sync test" });
   assert.match(c.id, /^[a-z0-9-]{8,64}$/);
   const a = await connect(c.id), b = await connect(c.id);
-  assert.equal((await a.next((m) => m.t === "init")).elements.length, 0);
+  const init = await a.next((m) => m.t === "init");
+  assert.equal(init.elements.length, 0);
+  assert.equal(init.version, "test", "the greeting carries the server version");
   await b.next((m) => m.t === "init");
   a.send(JSON.stringify({ t: "elements", elements: [{ id: "r1", type: "rectangle", version: 1, versionNonce: 5, index: "a0", x: 0, y: 0, width: 10, height: 10 }] }));
   assert.equal((await b.next((m) => m.t === "elements")).elements[0].id, "r1");

@@ -38,11 +38,6 @@ for (let i = 0; i < 50 && app.hub.count?.(canvas.id) !== 1; i++) await new Promi
 await new Promise((r) => setTimeout(r, 1000));
 
 check("theme: dark by default", await page.evaluate(() => !!document.querySelector(".excalidraw.theme--dark")));
-check("theme: the page around the canvas is dark too", await page.evaluate(() => document.documentElement.dataset.theme === "dark" && getComputedStyle(document.documentElement).colorScheme === "dark" && getComputedStyle(document.documentElement).backgroundColor === "rgb(18, 18, 18)"));
-await page.locator(".claude-toggle").click();
-await new Promise((r) => setTimeout(r, 500));
-await page.screenshot({ path: path.join(OUT, "sidebar-dark.png") });
-await page.locator(".claude-toggle").click();
 
 const op = async (name, args) => {
   try { return await agent.op(name, args, { slow: true }); } catch (err) { return { error: err.message }; }

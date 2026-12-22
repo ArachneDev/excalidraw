@@ -1,8 +1,4 @@
 html, body, #root, .app { margin: 0; height: 100%; width: 100%; }
-/* Dark is the default for the whole app (no white flash before the canvas loads); the owner's
-   choice of light sets html[data-theme=light]. color-scheme darkens native controls and scrollbars. */
-html { color-scheme: dark; background: #121212; color: #e9ecef; }
-html[data-theme="light"] { color-scheme: light; background: #fff; color: #1e1e1e; }
 .fatal { padding: 2rem; font-family: system-ui, sans-serif; }
 .claude-toggle { padding: 0 .8rem; height: 2.25rem; border-radius: .5rem; border: 1px solid var(--default-border-color, #ddd); background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e); cursor: pointer; font-weight: 600; }
 .claude-sidebar { width: 360px; }
@@ -45,8 +41,3 @@ html[data-theme="light"] { color-scheme: light; background: #fff; color: #1e1e1e
 }
 .plugin-collapse-toggle:hover { background: #e7f5ff; border-color: #1971c2; color: #1971c2; }
 .app:has(.excalidraw.theme--dark) .plugin-collapse-toggle { background: #232329; color: #ced4da; border-color: #495057; }
-
-/* Dark versions of the few colours above that aren't Excalidraw variables. */
-html:not([data-theme="light"]) .cs-user { background: #1c3550; color: #d0ebff; }
-html:not([data-theme="light"]) .cs-warn, html:not([data-theme="light"]) .cs-notice { background: #3b2a14; color: #ffc078; }
-html:not([data-theme="light"]) .plugin-collapse-toggle:hover { background: #1c3550; border-color: #4dabf7; color: #a5d8ff; }

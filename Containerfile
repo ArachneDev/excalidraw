@@ -23,7 +23,7 @@ COPY package.json ./
 COPY server ./server
 # Our deny-by-default ImageMagick policy; the build fails if magick doesn't load it.
 RUN cp server/claude/imagemagick/policy.xml /etc/ImageMagick-7/policy.xml \
- && magick -list policy | grep -q 'pattern: {PNG,JPEG,GIF,WEBP,INFO}' \
+ && magick -list policy | grep -q 'pattern: {PNG,JPEG,GIF,WEBP,INFO,XC}' \
  && ! magick txt:/etc/hostname info: >/dev/null 2>&1
 COPY prompts ./prompts
 COPY plugins ./plugins

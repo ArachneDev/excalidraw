@@ -22,6 +22,8 @@ COPY server ./server
 COPY prompts ./prompts
 ARG VERSION=dev
 ENV VERSION=$VERSION NODE_ENV=production DATA_DIR=/data
+# Owned by the app user, so a fresh volume on /data (CI's anonymous one) is writable.
+RUN mkdir -p /data/canvases /data/files /data/history && chown -R 10001:10001 /data
 VOLUME /data
 # A numeric UID above 0: a name can map to root.
 USER 10001:10001

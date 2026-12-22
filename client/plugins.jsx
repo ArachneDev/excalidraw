@@ -38,8 +38,38 @@ export function usePluginHost(api) {
         }
       }
     };
+    // Paste: plugins see it before Excalidraw (which listens on document) and may take it over.
+    // The pointer is tracked so pasted content lands where the mouse is, as Excalidraw does.
+    const pointer = { x: null, y: null };
+    const onMove = (e) => { pointer.x = e.clientX; pointer.y = e.clientY; };
+    const onPaste = (e) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (!document.querySelector(".excalidraw")?.contains(document.activeElement) && document.activeElement !== document.body) return;
+      const st = api.getAppState();
+      const inView = pointer.x !== null && pointer.x >= st.offsetLeft && pointer.y >= st.offsetTop && pointer.x <= st.offsetLeft + st.width && pointer.y <= st.offsetTop + st.height;
+      const cx = inView ? pointer.x : st.offsetLeft + st.width / 2, cy = inView ? pointer.y : st.offsetTop + st.height / 2;
+      const at = { x: (cx - st.offsetLeft) / st.zoom.value - st.scrollX, y: (cy - st.offsetTop) / st.zoom.value - st.scrollY };
+      for (const p of PLUGINS) {
+        if (!p.onPaste) continue;
+        try {
+          if (p.onPaste({ api, event: e, at, helpers })) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+          }
+        } catch (err) { console.error(`plugin ${p.id}:`, err); }
+      }
+    };
     window.addEventListener("keydown", onKey, true);
-    return () => { window.removeEventListener("keydown", onKey, true); cancelAnimationFrame(frame.current); };
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("paste", onPaste, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("paste", onPaste, true);
+      cancelAnimationFrame(frame.current);
+    };
   }, [api]);
 
   return { view, changed };

@@ -46,6 +46,7 @@ Spread the manifest and add any of these:
 | `menu: [{label, run({api, helpers})}]` | Items in the main menu, under "Plugins". |
 | `shortcuts: [{code, alt, shift, mod, run}]` | Keys, matched on `KeyboardEvent.code` (layout-independent). Not fired while typing. |
 | `onChange({api, appState, helpers})` | After scene changes, at most once per frame. Keep it cheap; only commit when something is off. |
+| `onPaste({api, event, at, helpers})` | A paste on the canvas, before Excalidraw sees it. `at` is the scene point under the mouse. Return true to take it over (Excalidraw then does nothing); false leaves it to Excalidraw. Not called while typing in a text. |
 | `beforeTextEdit(helpers, scene, id)` | Before Claude changes an element's text. Return a function to run after the edit, or null. |
 | `actions: {name(api, args, helpers)}` | What Claude calls through `plugin_action`. Validate `args`. Return `{message, elements, ids}`: `elements` are the touched elements (from `scene.commit()`), so the server stores them. |
 

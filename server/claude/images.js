@@ -1,12 +1,14 @@
 // Loading a picture for Claude to place: from the project folder, or from an https URL
 // when web is on. Only PNG, JPEG, GIF and WebP (checked by content, not by name), at most
-// 8 MB. No SVG: it can carry scripts. Returns an Excalidraw file record.
+// 8 MB. No SVG: it can carry scripts. Returns an Excalidraw file record, or, for a web
+// page, the pictures found on it (page-images.js) so Claude can pick one.
 import { readFileSync, statSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { insideFolder } from "./guard.js";
+import { findImages } from "./page-images.js";
 
 export const MAX_IMAGE_BYTES = 8 << 20;
 
@@ -47,23 +49,23 @@ export async function assertPublicHost(hostname) {
   }
 }
 
-async function fetchImage(url) {
+async function fetchPublic(url) {
   let target = new URL(url);
   for (let hop = 0; hop < 4; hop++) {
     if (target.protocol !== "https:") throw new Error("Only https:// image URLs are allowed.");
     await assertPublicHost(target.hostname);
-    const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { accept: "image/png,image/jpeg,image/gif,image/webp" } });
+    const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { accept: "image/png,image/jpeg,image/gif,image/webp,text/html;q=0.8", "user-agent": "Mozilla/5.0 (compatible; excalidraw-claude)" } });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) { target = new URL(res.headers.get("location"), target); continue; }
     if (!res.ok) throw new Error(`${target.host} answered HTTP ${res.status}.`);
-    if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("The image is larger than 8 MB.");
+    if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("It is larger than 8 MB.");
     const chunks = [];
     let size = 0;
     for await (const chunk of res.body) {
       size += chunk.length;
-      if (size > MAX_IMAGE_BYTES) throw new Error("The image is larger than 8 MB.");
+      if (size > MAX_IMAGE_BYTES) throw new Error("It is larger than 8 MB.");
       chunks.push(chunk);
     }
-    return Buffer.concat(chunks);
+    return { buf: Buffer.concat(chunks), type: res.headers.get("content-type") || "", url: target.href };
   }
   throw new Error("Too many redirects.");
 }
@@ -79,11 +81,19 @@ function readProjectImage(root, rel) {
   return readFileSync(abs);
 }
 
-/** Load a picture. source: a path in the project folder, or an https URL (web on only). */
+/**
+ * Load a picture. source: a path in the project folder, or an https URL (web on only).
+ * A URL that gives a web page returns { page, candidates } instead of a file.
+ */
 export async function loadImage({ source, root, webEnabled }) {
   const isUrl = /^[a-z][a-z0-9+.-]*:/i.test(source);
   if (isUrl && !webEnabled) throw new Error("Web is off for this chat, so pictures from the internet can't be loaded. The owner can turn on Web in the sidebar.");
-  const buf = isUrl ? await fetchImage(source) : readProjectImage(root, source);
+  let buf;
+  if (isUrl) {
+    const res = await fetchPublic(source);
+    if (!sniffImage(res.buf) && /html/i.test(res.type)) return { page: res.url, candidates: findImages(res.buf.toString("utf8"), res.url) };
+    buf = res.buf;
+  } else buf = readProjectImage(root, source);
   const mimeType = sniffImage(buf);
   if (!mimeType) throw new Error("That isn't a PNG, JPEG, GIF or WebP picture (SVG and other formats aren't supported).");
   const id = createHash("sha256").update(buf).digest("hex").slice(0, 40);

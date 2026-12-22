@@ -42,3 +42,43 @@ test("images: private and local addresses are refused", async () => {
   }
   await assertPublicHost("93.184.215.14");
 });
+
+test("page images: preview image first, relative and lazy sources resolved, icons and SVG skipped", async () => {
+  const { findImages, describeCandidates } = await import("../../server/claude/page-images.js");
+  const html = `<html><head><base href="/articles/">
+    <meta property="og:image" content="https://cdn.example.com/hero.jpg">
+    <meta name="twitter:image" content="https://cdn.example.com/hero.jpg"></head><body>
+    <img src="logo.svg" alt="Logo"><img src="pixel.gif" width="1" height="1">
+    <img data-src="photos/cat.webp" src="data:image/gif;base64,R0lGOD" alt="A &quot;cat&quot;" width="640" height="480">
+    <picture><source srcset="big.jpg 1600w, small.jpg 480w"><img src="small.jpg" alt="Chart"></picture>
+    <img src="http://old.example.com/a.png" alt="old"></body></html>`;
+  const list = findImages(html, "https://news.example.com/2026/story");
+  assert.deepEqual(list.map((c) => c.url), [
+    "https://cdn.example.com/hero.jpg",
+    "https://news.example.com/articles/photos/cat.webp",
+    "https://news.example.com/articles/big.jpg",
+    "https://news.example.com/articles/small.jpg",
+    "https://old.example.com/a.png",
+  ]);
+  assert.equal(list[0].preview, true);
+  assert.equal(list[1].alt, 'A "cat"');
+  assert.match(describeCandidates(list, "https://news.example.com/2026/story"), /is a web page[\s\S]*1\. https:\/\/cdn\.example\.com\/hero\.jpg \[page preview image\][\s\S]*640x480 alt: "A \\"cat\\""/);
+});
+
+test("images: a page URL gives its pictures; redirects are followed and re-checked", async (t) => {
+  const pages = {
+    "https://93.184.215.14/story": () => new Response('<meta property="og:image" content="/hero.png"><img src="/a.jpg" alt="A">', { headers: { "content-type": "text/html; charset=utf-8" } }),
+    "https://93.184.215.14/hero.png": () => new Response(null, { status: 302, headers: { location: "https://93.184.215.15/real.png" } }),
+    "https://93.184.215.15/real.png": () => new Response(PNG, { headers: { "content-type": "image/png" } }),
+    "https://93.184.215.14/sneaky.png": () => new Response(null, { status: 302, headers: { location: "https://127.0.0.1/admin.png" } }),
+  };
+  t.mock.method(globalThis, "fetch", async (url) => (pages[String(url)] || (() => new Response("nope", { status: 404 })))());
+
+  const page = await loadImage({ source: "https://93.184.215.14/story", webEnabled: true });
+  assert.equal(page.page, "https://93.184.215.14/story");
+  assert.deepEqual(page.candidates.map((c) => c.url), ["https://93.184.215.14/hero.png", "https://93.184.215.14/a.jpg"]);
+  const file = await loadImage({ source: page.candidates[0].url, webEnabled: true });
+  assert.equal(file.mimeType, "image/png");
+  await assert.rejects(loadImage({ source: "https://93.184.215.14/sneaky.png", webEnabled: true }), /private address/);
+  await assert.rejects(loadImage({ source: "https://93.184.215.14/missing.png", webEnabled: true }), /HTTP 404/);
+});

@@ -3,7 +3,7 @@
 import { WebSocketServer } from "ws";
 import { ordered } from "../canvas/reconcile.js";
 
-export function attachWebSocket(server, { store, history, hub, accessCheck, agentFor, rulesOf }) {
+export function attachWebSocket(server, { store, history, hub, accessCheck, agentFor, rulesOf, version }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 << 20 });
   server.on("upgrade", async (req, socket, head) => {
     const url = new URL(req.url, "http://localhost");
@@ -23,7 +23,7 @@ export function attachWebSocket(server, { store, history, hub, accessCheck, agen
     const c = store.open(id);
     const agent = agentFor(id);
     hub.send(ws, {
-      t: "init", meta: c.meta, elements: ordered(c.elements), files: c.files, appState: c.appState,
+      t: "init", version: version?.(), meta: c.meta, elements: ordered(c.elements), files: c.files, appState: c.appState,
       chat: store.readChat(id), rules: rulesOf(c.meta), state: agent.state(), snapshots: history.list(id),
     });
     ws.on("message", async (data) => {

@@ -7,6 +7,12 @@ import { runOp } from "../ops/index.js";
 const SEND_MS = 50;
 
 export class Sync {
+  reloadSoon() {
+    if (this.reloading) return;
+    this.reloading = true;
+    setTimeout(() => location.reload(), 1500);
+  }
+
   constructor({ canvasId, getApi, onMessage }) {
     this.canvasId = canvasId;
     this.getApi = getApi;
@@ -54,6 +60,10 @@ export class Sync {
   async receive(msg) {
     const api = this.getApi();
     if (msg.t === "init") {
+      // The server came back as a new version: this tab's code is old (ops may be missing),
+      // so sync what we have, then load the new page. The first greeting sets the version.
+      this.serverVersion ??= msg.version;
+      if (msg.version && msg.version !== this.serverVersion) this.reloadSoon();
       this.sent.clear();
       if (api) {
         const files = Object.values(msg.files || {});

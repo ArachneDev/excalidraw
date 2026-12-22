@@ -33,13 +33,18 @@ export function makeCanvasServer(ctx) {
   const run = (op, args, slow = false) => ctx.op(op, args, { slow });
   const tools = [readTools, drawTools, imageTools, researchTools, libraryTools, pluginTools, notesTools].flatMap((group) => group(ctx, run));
 
-  // Errors thrown by a write become readable tool errors, so Claude can react.
+  // Errors thrown by a write become readable tool errors, so Claude can react. Every
+  // failed call is also logged (message only, never the inputs) for debugging.
+  const logFailure = (name, msg) => console.error(`tool ${name} failed: ${String(msg).slice(0, 300).replace(/\s+/g, " ")}`);
   const wrapped = tools.map((t) => ({
     ...t,
     handler: async (args, extra) => {
       try {
-        return await t.handler(args, extra);
+        const res = await t.handler(args, extra);
+        if (res?.isError) logFailure(t.name, res.content?.[0]?.text);
+        return res;
       } catch (err) {
+        logFailure(t.name, err.message);
         return fail(err.message);
       }
     },

@@ -58,10 +58,10 @@ export function createApp({ config, secrets, accessCheck, projects: projectsOver
     }
   });
 
-  const wss = attachWebSocket(server, { store, history, hub, accessCheck, agentFor, rulesOf });
+  const wss = attachWebSocket(server, { store, history, hub, accessCheck, agentFor, rulesOf, version: () => config.version });
 
   return {
-    server, store, hub, projects, agents, agentFor, library,
+    server, config, store, hub, projects, agents, agentFor, library,
     async start() {
       projects.init().then(() => {}); // clone in the background; the UI shows the state
       await new Promise((r) => server.listen(config.port, r));

@@ -19,7 +19,8 @@ features sit on top as plugins, so they don't conflict with upstream changes.
    | `client/ops/text.js` | font ids and how labels are sized inside ellipses and diamonds |
    | `client/ops/elements.js` | frames made from skeletons |
    | `client/ops/diagram.js` | output of `@excalidraw/cli`'s layout module, restored for this version |
-   | `client/ops/check.js` | `exportToBlob` (renamed `exportScene` upstream, #12347) |
+   | `client/ops/image.js` | image skeletons, `BinaryFileData` fields, image `status` |
+| `client/ops/check.js` | `exportToBlob` (renamed `exportScene` upstream, #12347) |
    | `vite.config.js`, `server/http/static.js` | the esm.sh font fallback string and the path it requests |
    | `client/canvas/library.js` | `useHandleLibrary`'s `#addLibrary` / `#token` hash handling |
    | `client/plugin-host/PluginHost.jsx` | Excalidraw listening for paste on `document` |

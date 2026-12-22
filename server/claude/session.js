@@ -21,6 +21,9 @@ export function startQuery(agent, { model, input, abort, resume }) {
     notes: { update: (edit) => agent.saveNote(edit) },
     library: agent.library,
     pointAt: (l) => agent.pointAt(l),
+    root: () => agent.root(),
+    webEnabled: () => agent.web,
+    addFile: (f) => agent.addFile(f),
   });
   const allowed = [...BUILTIN, ...CANVAS_TOOL_NAMES];
   return query({

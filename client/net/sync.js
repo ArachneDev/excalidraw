@@ -72,6 +72,8 @@ export class Sync {
       for (const id of Object.keys(msg.files || {})) this.sentFiles.add(id);
     } else if (msg.t === "op") {
       try {
+        // A picture an op brings is already on the server: don't upload it back.
+        if (msg.args?.file?.id) this.sentFiles.add(msg.args.file.id);
         const result = await runOp(api, msg.op, msg.args);
         if (result?.elements) for (const el of result.elements) this.sent.set(el.id, el.version);
         this.send({ t: "opResult", opId: msg.opId, ok: true, result });

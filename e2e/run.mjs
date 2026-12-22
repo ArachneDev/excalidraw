@@ -13,6 +13,7 @@ import ops from "./scenarios/ops.mjs";
 import collapse from "./scenarios/collapse.mjs";
 import pasteLinks from "./scenarios/paste-links.mjs";
 import library from "./scenarios/library.mjs";
+import images from "./scenarios/images.mjs";
 
 const require = createRequire(process.env.PW_DIR + "/");
 const { chromium } = require("playwright-core");
@@ -51,7 +52,10 @@ const stored = () => [...app.store.open(canvas.id).elements.values()].filter((e)
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const ctx = { app, canvas, agent, browser, page, port, OUT, path, op, stored, check, wait, external, consoleErrors, libraryRequests, describe };
-for (const scenario of [ops, collapse, pasteLinks, library]) await scenario(ctx);
+// SCENARIO=images runs only that one (names as below); DEBUG=1 prints the page's console.
+const SCENARIOS = { ops, collapse, "paste-links": pasteLinks, library, images };
+if (process.env.DEBUG) page.on("console", (m) => console.log(`[page ${m.type()}] ${m.text()}`));
+for (const [name, scenario] of Object.entries(SCENARIOS)) if (!process.env.SCENARIO || process.env.SCENARIO === name) await scenario(ctx);
 
 console.log("local failures:\n  " + localFailures.slice(0, 10).join("\n  "));
 check("no third-party requests", external.length === 0, external.slice(0, 3).join(", "));

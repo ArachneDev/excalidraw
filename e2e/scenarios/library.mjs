@@ -12,6 +12,7 @@ export default async function ({ app, canvas, browser, port, op, stored, check, 
   check("library: new group id, same for both", srv.length === 2 && srv[0].groupIds[0] !== "g" && srv[0].groupIds[0] === srv[1].groupIds[0]);
   // Install from the library site: the return URL carries #addLibrary; the file is served by a stub.
   const libFile = JSON.stringify({ type: "excalidrawlib", version: 2, source: "test", libraryItems: [{ ...libItem, id: "li2", name: "Installed" }] });
+  const tabsBefore = app.hub.count(canvas.id);
   const page3 = await browser.newPage();
   page3.on("dialog", (d) => d.accept());
   page3.on("pageerror", (e) => consoleErrors.push(e.message));
@@ -26,5 +27,7 @@ export default async function ({ app, canvas, browser, port, op, stored, check, 
   const blocked = await page3.goto(`http://127.0.0.1:${port}/#addLibrary=${encodeURIComponent("https://evil.example/x.excalidrawlib")}&token=abc`).then(() => wait(2000)).then(() => app.library.items.length);
   check("library: other hosts are refused", blocked === 2, `${blocked} items`);
   await page3.close();
+  // Later ops go to the most recent tab: wait until the server has seen this one leave.
+  for (let i = 0; i < 50 && app.hub.count(canvas.id) > tabsBefore; i++) await wait(100);
   consoleErrors.splice(0, consoleErrors.length, ...consoleErrors.filter((m) => !/evil\.example|Invalid library URL|library url/i.test(m)));
 }

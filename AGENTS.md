@@ -29,3 +29,15 @@ Check your change: open a pull request. The pipeline builds the image, runs it u
 - A value lives in the `ArachneDev/<stack>-secrets` repo, set with `./set-secret NAME` as its README shows. The developer or owner types it at a hidden prompt; never print, commit or ask for one.
 - In code: read the key from `/run/secrets/app.json`, as the contract says, and add a fake value for it to `ci/app.json`.
 - Hosting a new secret's repo, or giving an app secrets the first time, is done in `infra` (`docs/runbook/app-secrets.md`).
+
+## This app
+
+Excalidraw 0.18.1 (the npm package) with a Claude helper. Read `README.md` first.
+
+- **Flow.** The browser tab owns the drawing. Claude's tools (`server/tools.js`) ask the owner's open tab to carry out an op (`client/ops.js`): add, update, arrange, group, delete, diagram, mermaid, check, screenshot, placeholder or fill. The tab runs it with Excalidraw's own helpers and `CaptureUpdateAction.NEVER`, and returns the elements it touched. The server stores them and sends them to other tabs. With no tab open, a tool returns a clear error.
+- **Merge rule.** `server/reconcile.js` is a port of upstream `data/reconcile.ts`. The package can't be imported in Node, so don't try.
+- **Manual trigger.** Claude runs only after a `send` message. Never add timers or hooks that start a query on their own.
+- **Lockdown.** The tool list is fixed in `server/agent.js` (`BUILTIN` plus `CANVAS_TOOL_NAMES`). Keep its order: changing it breaks the prompt cache. Web on/off is enforced in `server/guard.js`, never by changing the list. Add no Write, Edit or Bash tools. The only file Claude may change is `excalidraw-agent-notes.md`, through `update_agent_notes`.
+- **Same prompt bytes.** `systemPrompt()` must give the same text for the same project and canvas. Per-request context (viewport, selection, web state) goes in the user message. A test checks this.
+- **Git.** Use ssh.github.com:443 only (port 22 is blocked). The host keys are pinned in `server/github_known_hosts`.
+- **Tests.** Run `npm test` in a node:26-alpine container with `git`, never on the host. Name smoke containers `excalidraw-smoke-*`, and on this host use `podman --cgroup-manager=cgroupfs`.

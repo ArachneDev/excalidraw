@@ -2,8 +2,15 @@ name: release
 on:
   pull_request:
   push: {branches: [main], tags: ["v*.*.*"]}
+  workflow_dispatch:
+    inputs:
+      version: {description: "Earlier version to put back on :prod, such as v1.3.0", required: true}
 jobs:
   build:
     permissions: {contents: read, packages: write}
     uses: ArachneDev/app-pipeline/.github/workflows/build.yml@v1
-    with: {app-json: ci/app.json}
+    with:
+      app-json: ci/app.json
+      production-url: https://draw.doublew.nu/healthz
+      promote: true
+      memory: 1024m

@@ -109,3 +109,44 @@ test("history: restore brings back deleted, removes new, reverts changed", () =>
   assert.equal(out.d.isDeleted, false);
   assert.ok(out.d.version > 3);
 });
+
+// ---- plugins and library ----
+import { splitHeading, collapsedText, canCollapse } from "../plugins/collapse/manifest.js";
+import { describe as describeScene } from "../server/scene.js";
+import { Library } from "../server/library.js";
+
+test("collapse: heading is the first line, the rest is counted", () => {
+  assert.equal(collapsedText("Title\nOne\nTwo"), "Title\n⋯ 2 more lines");
+  assert.equal(collapsedText("Title\nOne\n\n"), "Title\n⋯ 1 more line");
+  assert.equal(collapsedText("Short"), "Short");
+  assert.equal(canCollapse("Short"), false);
+  assert.equal(canCollapse("Title\nmore"), true);
+});
+
+test("collapse: one long line is cut after its first sentence", () => {
+  const long = "The first sentence is here. And then a lot more text follows that should be hidden away.";
+  assert.deepEqual(splitHeading(long).heading, "The first sentence is here.");
+  assert.equal(collapsedText(long), "The first sentence is here.\n⋯ more");
+});
+
+test("collapse: get_scene shows the full text and a tag", () => {
+  const box = { id: "b", type: "rectangle", x: 0, y: 0, width: 100, height: 40, boundElements: [{ id: "t", type: "text" }], customData: { collapse: { full: "Head\nhidden line", height: 120 } } };
+  const label = { id: "t", type: "text", x: 0, y: 0, width: 50, height: 20, containerId: "b", text: "Head\n⋯ 1 more line" };
+  const out = describeScene([box, label]);
+  assert.match(out, /"Head\\nhidden line"/);
+  assert.match(out, /\[collapsed\]/);
+});
+
+test("library: save, find by index or name, describe", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "lib-"));
+  const lib = new Library(dir);
+  assert.equal(lib.describe(), "");
+  const items = [{ id: "a", name: "Database", elements: [{ id: "r", type: "rectangle", x: 0, y: 0, width: 80, height: 60 }, { id: "x", type: "text", x: 10, y: 10, width: 40, height: 20, text: "DB" }] }, { id: "bad" }];
+  assert.equal(lib.save(items).length, 1);
+  assert.equal(new Library(dir).items.length, 1);
+  assert.equal(lib.find(0).id, "a");
+  assert.equal(lib.find("database").id, "a");
+  assert.equal(lib.find("nope"), null);
+  assert.match(lib.describe(), /^0 "Database"  2 elements 80x60  rectangle,text  text: "DB"$/);
+  assert.throws(() => lib.save("x"));
+});

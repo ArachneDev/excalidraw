@@ -11,4 +11,6 @@ export const api = {
   createCanvas: (name, project, from) => call("POST", "/api/canvases", { name, project, from }),
   updateCanvas: (id, fields) => call("PATCH", `/api/canvases/${id}`, fields),
   deleteCanvas: (id) => call("DELETE", `/api/canvases/${id}`),
+  library: () => call("GET", "/api/library"),
+  saveLibrary: (libraryItems) => call("PUT", "/api/library", { libraryItems }),
 };

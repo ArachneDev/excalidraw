@@ -66,8 +66,8 @@ class Scene {
     const b = (el.boundElements || []).find((x) => x.type === "text");
     return b ? this.get(b.id) : null;
   }
-  commit() {
-    this.api.updateScene({ elements: this.all, captureUpdate: CaptureUpdateAction.NEVER });
+  commit(captureUpdate = CaptureUpdateAction.NEVER) {
+    this.api.updateScene({ elements: this.all, captureUpdate });
     // Read back: Excalidraw assigns fractional indices and normalizes on commit.
     const after = new Map(this.api.getSceneElementsIncludingDeleted().map((e) => [e.id, e]));
     return [...this.touched].map((id) => after.get(id)).filter(Boolean);
@@ -283,10 +283,16 @@ function update(api, { changes }) {
       if (t) scene.update(t.id, { x: t.x + dx, y: t.y + dy });
       if (el.type === "frame") for (const child of live(scene.all)) if (child.frameId === el.id) { scene.update(child.id, { x: child.x + dx, y: child.y + dy }); moved.add(child.id); }
     }
-    if (c.text !== undefined) setText(scene, scene.byId.get(el.id), c.text, c.fontSize);
-    else if (c.fontSize) {
-      const t = el.type === "text" ? el : scene.boundText(el);
-      if (t) setText(scene, el, t.text, c.fontSize);
+    if (c.text !== undefined || c.fontSize) {
+      // Plugins may hold a different view of the text (a collapsed box): let them step aside.
+      const restore = plugins.map((p) => p.beforeTextEdit?.(helpers, scene, el.id)).filter(Boolean);
+      if (c.text !== undefined) setText(scene, scene.byId.get(el.id), c.text, c.fontSize);
+      else {
+        const cur = scene.byId.get(el.id);
+        const t = cur.type === "text" ? cur : scene.boundText(cur);
+        if (t) setText(scene, cur, t.originalText ?? t.text, c.fontSize);
+      }
+      for (const done of restore) done();
     }
     if (c.frame !== undefined) {
       if (c.frame === null) scene.update(el.id, { frameId: null });
@@ -483,7 +489,67 @@ function fill(api, { id, text, source, failed }) {
   return { id, elements: scene.commit() };
 }
 
-const OPS = { add, update, delete: del, arrange, group, diagram, mermaid, check, screenshot, placeholder, fill };
+/** Insert a library item's elements at x, y with fresh ids (prefix-1, prefix-2, …). */
+function insertLibrary(api, { elements, x, y, frame, prefix = "lib" }) {
+  const scene = new Scene(api);
+  const src = (elements || []).filter((e) => !e.isDeleted);
+  if (!src.length) throw new Error("that library item has no elements");
+  const boxes = src.map(bbox);
+  const minX = Math.min(...boxes.map((b) => b.x)), minY = Math.min(...boxes.map((b) => b.y));
+  const ids = new Map();
+  let n = 0;
+  for (const e of src) {
+    let id;
+    do id = `${prefix}-${++n}`; while (scene.byId.has(id));
+    ids.set(e.id, id);
+  }
+  const groups = new Map();
+  const group = (g) => { if (!groups.has(g)) groups.set(g, randomId()); return groups.get(g); };
+  const remapBinding = (b) => (b && ids.has(b.elementId) ? { ...b, elementId: ids.get(b.elementId) } : null);
+  const copies = src.map((e) => ({
+    ...e,
+    id: ids.get(e.id),
+    x: e.x - minX + x,
+    y: e.y - minY + y,
+    groupIds: (e.groupIds || []).map(group),
+    containerId: e.containerId ? ids.get(e.containerId) ?? null : null,
+    boundElements: e.boundElements ? e.boundElements.filter((b) => ids.has(b.id)).map((b) => ({ ...b, id: ids.get(b.id) })) : null,
+    startBinding: remapBinding(e.startBinding),
+    endBinding: remapBinding(e.endBinding),
+    frameId: e.frameId && ids.has(e.frameId) ? ids.get(e.frameId) : null,
+    index: null,
+    version: 1,
+    versionNonce: Math.floor(Math.random() * 2 ** 31),
+    seed: Math.floor(Math.random() * 2 ** 31),
+    updated: Date.now(),
+    isDeleted: false,
+    customData: { ...(e.customData || {}), by: "claude" },
+  }));
+  for (const el of restoreElements(copies, null, { repairBindings: true })) scene.put(el);
+  const fresh = new Set(ids.values());
+  if (frame) for (const id of fresh) { const el = scene.byId.get(id); if (!el.frameId && !el.containerId) setFrame(scene, el, frame); }
+  const touched = scene.commit();
+  const created = touched.filter((e) => fresh.has(e.id));
+  return { created: created.map(summary), elements: touched };
+}
+
+// ---- plugins ----
+// Plugins (plugins/*/client.jsx) get these helpers instead of reaching into this file.
+export const helpers = { Scene, setText, refitLabel, rerouteArrows, setFrame, measure, wrap, bbox, live, CaptureUpdateAction };
+let plugins = [];
+export function registerPlugins(list) { plugins = list; }
+
+/** Claude's plugin_action: run a plugin's action in this tab. */
+async function plugin(api, { plugin: id, action, args }) {
+  const p = plugins.find((x) => x.id === id);
+  if (!p) throw new Error(`no plugin ${id}`);
+  const fn = p.actions?.[action];
+  if (!fn) throw new Error(`plugin ${id} has no action ${action}`);
+  const res = await fn(api, args || {}, helpers);
+  return { message: res?.message || "done", elements: res?.elements || [], ids: res?.ids || [] };
+}
+
+const OPS = { add, update, delete: del, arrange, group, diagram, mermaid, check, screenshot, placeholder, fill, insertLibrary, plugin };
 
 export async function runOp(api, op, args) {
   if (!api) throw new Error("The canvas isn't ready in the browser yet.");

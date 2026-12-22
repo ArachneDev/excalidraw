@@ -38,6 +38,7 @@ export function loadConfig(env = process.env) {
       files: path.join(dataDir, "files"), // backed up; images are also embedded in each canvas file
       chats: path.join(dataDir, "chats"),
       history: path.join(dataDir, "history"),
+      library: path.join(dataDir, "library"), // backed up: the owner's shared Excalidraw library
       trash: path.join(dataDir, "trash"),
       repo: path.join(dataDir, "repo"),
       claude: path.join(dataDir, "claude"),

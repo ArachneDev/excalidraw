@@ -5,6 +5,7 @@ import { text, fail, summarize } from "./shared.js";
 import { loadImage } from "../images.js";
 import { describeCandidates } from "../page-images.js";
 import { editImage } from "../image-edit.js";
+import { searchImages, describeResults } from "../image-search.js";
 
 const pct = z.number().min(0).max(100);
 const hex = z.string().describe("#rrggbb");
@@ -33,6 +34,23 @@ const stepSchema = z.discriminatedUnion("op", [
 /** ctx and run: see index.js. */
 export function imageTools(ctx, run) {
   return [
+    tool(
+      "find_images",
+      "Search for pictures (only when web is on): Wikimedia Commons (logos, people, places, objects, diagrams) and Openverse (openly licensed photos and art). Returns direct picture URLs with size, creator and licence; place one with add_image. For something these don't have, such as a product's own photo, search the web and give add_image the page URL.",
+      {
+        query: z.string().min(2).max(200).describe("What the picture shows, in a few words"),
+        limit: z.number().int().min(1).max(20).optional().describe("Per source, default 8"),
+      },
+      async ({ query, limit }) => {
+        if (!ctx.webEnabled()) return fail("Web is off for this chat, so pictures can't be searched. The owner can turn on Web in the sidebar.");
+        try {
+          return text(describeResults(query, await searchImages(query, limit ?? 8)));
+        } catch (err) {
+          return fail(err.message);
+        }
+      },
+      { annotations: { readOnlyHint: true, openWorldHint: true } },
+    ),
     tool(
       "add_image",
       "Place a picture (PNG, JPEG, GIF or WebP, up to 8 MB) with its top-left at x, y. source is a path in the project folder (find pictures with Glob, e.g. **/*.png) or, only when web is on, an https URL: of the picture itself, or of a web page, in which case you get the pictures on that page to choose from and call add_image again with one. The height follows the picture's aspect ratio.",

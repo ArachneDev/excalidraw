@@ -2,5 +2,6 @@
   "CLAUDE_CODE_OAUTH_TOKEN": "ci-fake-token",
   "MISC_CLAUDE_DEPLOY_KEY": "ci-fake-key",
   "ACCESS_AUD": "ci-fake-aud",
-  "ACCESS_TEAM_DOMAIN": "ci-fake.cloudflareaccess.com"
+  "ACCESS_TEAM_DOMAIN": "ci-fake.cloudflareaccess.com",
+  "MCP_TOKEN": "ci-fake-mcp-token"
 }

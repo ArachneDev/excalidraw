@@ -59,7 +59,7 @@ the app template; keep their layout.
 ## Imports
 
 - Import from the file that defines a thing, except through a folder's `index.js`.
-- Layers point one way: `http` → `claude`, `canvas`, `projects`; `claude` → `canvas`,
+- Layers point one way: `http` → `mcp`, `claude`, `canvas`, `projects`; `mcp` → `claude/tools`, `canvas`; `claude` → `canvas`,
   `projects`; `canvas` and `projects` import none of the others. In the client: `canvas` →
   `net`, `sidebar`, `plugin-host`; `sidebar` → `net`; `plugin-host` → `ops`, `plugins/`; `net` → `ops`; `ops` imports no React.
 - Plugins reach app code only through `helpers` (from `client/ops/plugins.js`) and the

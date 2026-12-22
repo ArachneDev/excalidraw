@@ -3,7 +3,7 @@
 // on the server; every write runs in the owner's open tab (client/ops/), where
 // Excalidraw measures text and keeps bindings valid. Each group is its own file.
 import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
-import { fail } from "./shared.js";
+import { fail, logFailure } from "./shared.js";
 import { readTools } from "./read.js";
 import { drawTools } from "./draw.js";
 import { researchTools } from "./research.js";
@@ -35,7 +35,6 @@ export function makeCanvasServer(ctx) {
 
   // Errors thrown by a write become readable tool errors, so Claude can react. Every
   // failed call is also logged (message only, never the inputs) for debugging.
-  const logFailure = (name, msg) => console.error(`tool ${name} failed: ${String(msg).slice(0, 300).replace(/\s+/g, " ")}`);
   const wrapped = tools.map((t) => ({
     ...t,
     handler: async (args, extra) => {

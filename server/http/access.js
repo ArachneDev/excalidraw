@@ -1,4 +1,4 @@
-// Cloudflare Access check: every request except /healthz must carry a valid
+// Cloudflare Access check: every request except /healthz and /mcp must carry a valid
 // Access token for this app (header Cf-Access-Jwt-Assertion or cookie CF_Authorization).
 // A second lock behind the Access app itself, in front of the paid Claude runs.
 import { createRemoteJWKSet, jwtVerify } from "jose";

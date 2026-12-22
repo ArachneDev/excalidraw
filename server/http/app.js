@@ -1,5 +1,5 @@
 // Builds the app: the services, the HTTP server (Access check on everything but
-// /healthz) and the WebSocket. Routes live in api.js, static.js and ws.js.
+// /healthz and /mcp, which has its own token) and the WebSocket. Routes live in api.js, static.js and ws.js.
 import { createServer } from "node:http";
 import { Store } from "../canvas/store.js";
 import { History } from "../canvas/history.js";
@@ -13,6 +13,8 @@ import { json } from "./respond.js";
 import { makeApi } from "./api.js";
 import { makeStatic } from "./static.js";
 import { attachWebSocket } from "./ws.js";
+import { makeMcpRoute } from "./mcp.js";
+import { makeMcpServer } from "../mcp/tools.js";
 
 export function createApp({ config, secrets, accessCheck, projects: projectsOverride }) {
   const store = new Store(config.dirs);
@@ -39,12 +41,21 @@ export function createApp({ config, secrets, accessCheck, projects: projectsOver
 
   const api = makeApi({ config, store, history, hub, projects, library, agents, agentFor, rulesOf });
   const serveStatic = makeStatic(config);
+  const mcp = makeMcpRoute({ token: secrets.MCP_TOKEN, build: makeMcpServer({ config, store, history, hub, library, agentFor }) });
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/healthz") {
       res.writeHead(200, { "content-type": "text/plain" });
       return res.end(`ok ${config.version}\n`);
+    }
+    if (url.pathname === "/mcp") {
+      // The claude.ai connector: its own token check instead of Cloudflare Access.
+      try { return await mcp(req, res); } catch (err) {
+        console.error(`mcp: ${err.message}`);
+        if (!res.headersSent) return json(res, 500, { error: "internal error" });
+        return res.end();
+      }
     }
     const access = await accessCheck(req);
     if (!access.ok) return json(res, 403, { error: access.reason });

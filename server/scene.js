@@ -1,5 +1,6 @@
 // Read-only views of a scene for Claude: a compact text form, bounds, free space
 // and the context sent with each request. Never raw element JSON.
+import { MANIFESTS } from "../plugins/manifests.js";
 
 export function bounds(el) {
   if ((el.type === "arrow" || el.type === "line" || el.type === "freedraw") && Array.isArray(el.points) && el.points.length) {
@@ -41,8 +42,15 @@ export function describe(elements, { detail = "normal", origin = null } = {}) {
     const b = bounds(el);
     const ox = origin ? origin.x : 0, oy = origin ? origin.y : 0;
     const parts = [`${el.id} ${el.type}`, `@${r(b.x - ox)},${r(b.y - oy)} ${r(b.w)}x${r(b.h)}`];
-    const label = labelOf(el, byId);
+    let label = labelOf(el, byId);
+    const tags = [];
+    for (const m of MANIFESTS) {
+      const d = m.describe?.(el);
+      if (d?.label !== undefined) label = d.label;
+      if (d?.tag) tags.push(`[${d.tag}]`);
+    }
     if (label) parts.push(JSON.stringify(label.length > 200 && detail !== "full" ? label.slice(0, 200) + "…" : label));
+    parts.push(...tags);
     if (el.frameId) parts.push(`frame=${el.frameId}`);
     if (el.groupIds?.length) parts.push(`groups=${el.groupIds.join(",")}`);
     if (el.type === "arrow") {

@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY vite.config.js ./
 COPY client ./client
+COPY plugins ./plugins
 RUN npm run build \
  && ! grep -rlE "https?://(unpkg\.com|cdn\.jsdelivr\.net|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com)" dist --include=*.html --include=*.css --include=*.js
 RUN npm prune --omit=dev
@@ -20,10 +21,11 @@ COPY --from=build /src/dist ./dist
 COPY package.json ./
 COPY server ./server
 COPY prompts ./prompts
+COPY plugins ./plugins
 ARG VERSION=dev
 ENV VERSION=$VERSION NODE_ENV=production DATA_DIR=/data
 # Owned by the app user, so a fresh volume on /data (CI's anonymous one) is writable.
-RUN mkdir -p /data/canvases /data/files /data/history && chown -R 10001:10001 /data
+RUN mkdir -p /data/canvases /data/files /data/history /data/library && chown -R 10001:10001 /data
 VOLUME /data
 # A numeric UID above 0: a name can map to root.
 USER 10001:10001

@@ -5,6 +5,10 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { describe, live, bounds, unionBounds, findSpace } from "./scene.js";
+import { MANIFESTS } from "../plugins/manifests.js";
+
+// Plugin actions Claude may call, fixed per build (the tool list and prompt stay byte-stable).
+const PLUGIN_ACTIONS = MANIFESTS.flatMap((m) => Object.entries(m.agent?.actions || {}).map(([name, a]) => ({ plugin: m.id, name, ...a })));
 
 export const CANVAS_SERVER = "canvas";
 export const toolName = (n) => `mcp__${CANVAS_SERVER}__${n}`;
@@ -62,6 +66,7 @@ const changeSchema = z.object({
  *   streamed: { wait(): Promise, applied: Set<id>, confirm(ids) }  elements drawn while Claude was writing
  *   research: { start(args), status() }
  *   notes: { update(edit) }
+ *   library: Library (server/library.js)
  *   pointAt(elements)  move Claude's cursor
  * }
  */
@@ -262,6 +267,48 @@ export function makeCanvasServer(ctx) {
       { annotations: { readOnlyHint: true } },
     ),
     tool(
+      "library_list",
+      "List the owner's Excalidraw library: index, name, size and the text in each item. Use items from it (icons, templates, shapes) with insert_library_item.",
+      {},
+      async () => text(ctx.library.describe() || "The library is empty. The owner can add items or install libraries from the Library panel."),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "insert_library_item",
+      "Place a copy of a library item at x, y (its top-left). New ids are prefix-1, prefix-2, …; returns them with their positions so you can label, bind or move them.",
+      {
+        item: z.union([z.number().int().min(0), z.string().min(1).max(200)]).describe("Index or exact name from library_list"),
+        x: z.number(),
+        y: z.number(),
+        frame: z.string().optional(),
+        prefix: z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/).optional().describe("Id prefix, e.g. db-icon"),
+      },
+      async ({ item, x, y, frame, prefix }) => {
+        const found = ctx.library.find(item);
+        if (!found) return fail(`No library item ${JSON.stringify(item)}. Use library_list for the indexes and names.`);
+        const res = await run("insertLibrary", { elements: found.elements, x, y, frame, prefix: prefix || "lib" });
+        ctx.pointAt(res.created);
+        return text(`Inserted ${JSON.stringify(found.name || "(unnamed)")} (${res.created.length} elements):\n${summarize(res.created)}`);
+      },
+      { annotations: { destructiveHint: false } },
+    ),
+    ...(PLUGIN_ACTIONS.length ? [tool(
+      "plugin_action",
+      `Run an action from one of the app's plugins. Available:\n${PLUGIN_ACTIONS.map((a) => `- ${a.plugin}.${a.name} ${a.args}: ${a.description}`).join("\n")}`,
+      {
+        plugin: z.enum([...new Set(PLUGIN_ACTIONS.map((a) => a.plugin))]),
+        action: z.string().min(1).max(60),
+        args: z.record(z.string(), z.any()).optional(),
+      },
+      async ({ plugin, action, args }) => {
+        if (!PLUGIN_ACTIONS.some((a) => a.plugin === plugin && a.name === action)) return fail(`Plugin ${plugin} has no action ${action}.`);
+        const res = await run("plugin", { plugin, action, args: args || {} });
+        if (res.ids?.length) ctx.pointAt(live(ctx.canvas().elements).filter((e) => res.ids.includes(e.id)));
+        return text(res.message);
+      },
+      { annotations: { destructiveHint: false } },
+    )] : []),
+    tool(
       "update_agent_notes",
       "Save, change or remove a lasting rule the owner asked you to remember. scope 'canvas' = this canvas only, 'project' = every canvas in this project. Only when the owner asks.",
       { scope: z.enum(["canvas", "project"]), action: z.enum(["add", "replace", "remove"]), text: z.string().max(500).optional(), match: z.string().max(200).optional().describe("For replace/remove: part of the existing rule") },
@@ -294,7 +341,14 @@ export function makeCanvasServer(ctx) {
 
 export const CANVAS_TOOL_NAMES = [
   "get_scene", "find_space", "add_elements", "add_diagram", "add_mermaid", "update_elements", "arrange", "group",
-  "delete_elements", "check_layout", "get_screenshot", "research", "research_status", "update_agent_notes",
+  "delete_elements", "check_layout", "get_screenshot", "research", "research_status",
+  "library_list", "insert_library_item", ...(PLUGIN_ACTIONS.length ? ["plugin_action"] : []), "update_agent_notes",
 ].map(toolName);
+
+/** The prompt section on plugins: same bytes for a given build. */
+export function pluginPrompt() {
+  const about = MANIFESTS.filter((m) => m.agent?.about).map((m) => `- **${m.name}** (${m.id}): ${m.agent.about}`);
+  return about.length ? `# Plugins\n\nThis canvas has plugins. Call their actions with \`plugin_action\`.\n${about.join("\n")}` : "";
+}
 
 export { unionBounds };

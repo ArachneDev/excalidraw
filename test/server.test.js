@@ -80,6 +80,20 @@ test("security headers are set", async () => {
   const r = await get("/api/canvases");
   assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
   assert.equal(r.headers.get("x-frame-options"), "DENY");
+  // The only outside address the page may fetch from: the official library site.
+  assert.match(r.headers.get("content-security-policy"), /connect-src 'self' https:\/\/libraries\.excalidraw\.com;/);
+});
+
+test("library: saved whole, read back, bad input refused", async () => {
+  const empty = await (await get("/api/library")).json();
+  assert.deepEqual(empty.libraryItems, []);
+  const items = [{ id: "i1", status: "unpublished", created: 1, name: "Box", elements: [{ id: "r", type: "rectangle", x: 0, y: 0, width: 10, height: 10 }] }];
+  const put = await get("/api/library", token, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ libraryItems: items }) });
+  assert.equal(put.status, 200);
+  assert.equal((await (await get("/api/library")).json()).libraryItems[0].name, "Box");
+  const bad = await get("/api/library", token, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ libraryItems: "x" }) });
+  assert.equal(bad.status, 400);
+  assert.equal((await get("/api/library", null)).status, 403);
 });
 
 test("canvases: create, list, rename, two tabs stay in sync, files saved", async () => {
@@ -115,6 +129,7 @@ test("prompt: same bytes for the same project and canvas; rules appear after sav
   const c = await send("POST", "/api/canvases", { name: "Prompt", project: "alpha" });
   const agent = app.agentFor(c.id);
   const p1 = agent.systemPrompt(), p2 = agent.systemPrompt();
+  assert.match(p1, /# Plugins[\s\S]*Collapse long text/);
   assert.equal(p1, p2);
   assert.match(p1, /Facts about alpha/);
   assert.match(p1, /more\.md/);

@@ -9,6 +9,7 @@ import { Hub } from "./hub.js";
 import { Projects } from "./projects.js";
 import { Notes } from "./notes.js";
 import { Usage } from "./usage.js";
+import { Library } from "./library.js";
 import { CanvasAgent } from "./agent.js";
 import { ordered } from "./reconcile.js";
 
@@ -18,10 +19,11 @@ const MIME = {
   ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8",
 };
 
-// Same-origin only: no fonts, scripts or requests to third parties, no framing.
+// Same-origin only: no fonts, scripts or requests to third parties, no framing. The one
+// exception is fetching a library the owner picked on libraries.excalidraw.com.
 const CSP = [
   "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "worker-src 'self' blob:",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self' https://libraries.excalidraw.com", "worker-src 'self' blob:",
   "frame-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
 ].join("; ");
 
@@ -37,13 +39,14 @@ export function createApp({ config, secrets, accessCheck, projects: projectsOver
   const history = new History(config.dirs.history, config.limits.historyKeep);
   const hub = new Hub();
   const usage = new Usage(config.dataDir);
+  const library = new Library(config.dirs.library);
   const projects = projectsOverride || new Projects({ repoDir: config.dirs.repo, repoUrl: config.repoUrl, branch: config.repoBranch, deployKey: secrets.MISC_CLAUDE_DEPLOY_KEY, author: config.gitAuthor });
   const notes = new Notes(projects);
   const agents = new Map();
   const agentFor = (id) => {
     let a = agents.get(id);
     if (!a) {
-      a = new CanvasAgent({ config, token: secrets.CLAUDE_CODE_OAUTH_TOKEN, store, hub, history, projects, notes, usage, canvasId: id });
+      a = new CanvasAgent({ config, token: secrets.CLAUDE_CODE_OAUTH_TOKEN, store, hub, history, projects, notes, usage, library, canvasId: id });
       agents.set(id, a);
     }
     return a;
@@ -74,6 +77,13 @@ export function createApp({ config, secrets, accessCheck, projects: projectsOver
     const m = req.method;
     if (parts[0] === "projects" && m === "GET") return json(res, 200, { projects: projects.list(), ready: projects.ready, error: projects.error });
     if (parts[0] === "config" && m === "GET") return json(res, 200, { models: config.models, defaultModel: config.defaultModel, version: config.version });
+    if (parts[0] === "library" && parts.length === 1) {
+      if (m === "GET") return json(res, 200, { libraryItems: library.items });
+      if (m === "PUT") {
+        const b = await readBody(req, 16 << 20);
+        try { return json(res, 200, { count: library.save(b.libraryItems).length }); } catch (err) { return json(res, 400, { error: err.message }); }
+      }
+    }
     if (parts[0] !== "canvases") return json(res, 404, { error: "not found" });
     if (parts.length === 1 && m === "GET") return json(res, 200, { canvases: store.list() });
     if (parts.length === 1 && m === "POST") {
@@ -215,7 +225,7 @@ export function createApp({ config, secrets, accessCheck, projects: projectsOver
   }
 
   return {
-    server, store, hub, projects, agents, agentFor,
+    server, store, hub, projects, agents, agentFor, library,
     async start() {
       projects.init().then(() => {}); // clone in the background; the UI shows the state
       await new Promise((r) => server.listen(config.port, r));

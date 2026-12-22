@@ -4,7 +4,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { makeCanvasServer, toolName, CANVAS_TOOL_NAMES, CANVAS_SERVER } from "./tools.js";
+import { makeCanvasServer, toolName, CANVAS_TOOL_NAMES, CANVAS_SERVER, pluginPrompt } from "./tools.js";
 import { makeGuardHook } from "./guard.js";
 import { PartialArrayReader } from "./partial-json.js";
 import { Lookups } from "./research.js";
@@ -28,9 +28,9 @@ class InputQueue {
 const userMessage = (text) => ({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null });
 
 export class CanvasAgent {
-  constructor({ config, token, store, hub, history, projects, notes, usage, canvasId }) {
-    Object.assign(this, { config, token, store, hub, history, projects, notes, usage, canvasId });
-    this.basePrompt = readFileSync(path.join(config.promptsDir, "excalidraw-agent.md"), "utf8");
+  constructor({ config, token, store, hub, history, projects, notes, usage, library, canvasId }) {
+    Object.assign(this, { config, token, store, hub, history, projects, notes, usage, library, canvasId });
+    this.basePrompt = [readFileSync(path.join(config.promptsDir, "excalidraw-agent.md"), "utf8").trim(), pluginPrompt()].filter(Boolean).join("\n\n");
     this.session = null;
     this.run = null;
     this.web = false;
@@ -103,6 +103,7 @@ export class CanvasAgent {
       },
       research: { start: (a) => this.lookups.start(a), status: () => this.lookups.status() },
       notes: { update: (edit) => this.saveNote(edit) },
+      library: this.library,
       pointAt: (l) => this.pointAt(l),
     });
     const allowed = [...BUILTIN, ...CANVAS_TOOL_NAMES];

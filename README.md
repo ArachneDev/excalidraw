@@ -7,9 +7,12 @@ A private Excalidraw (0.18.1, the npm package) with Claude as a helper in a side
 - **Projects** are the top-level folders of `wilmerwennberg98/misc_claude`. Claude works inside the chosen folder: it reads its `.md` notes and nothing outside it. Changing the project, or pressing New chat, starts a fresh session.
 - **Lookups** run in the background. Claude draws a "⏳ Looking up…" placeholder, a separate short Claude query reads the notes (or the web, if you turned it on), and the result fills the placeholder or goes back to Claude.
 - **Rules.** Say "remember…" and Claude saves a rule to `<project>/excalidraw-agent-notes.md`, for the whole project or this canvas only. The file is committed and pushed to misc_claude.
+- **Library.** One Excalidraw library shared by every canvas, saved on the server. Import `.excalidrawlib` files, or use "Browse libraries" in the Library panel to install from libraries.excalidraw.com. Claude can list the library and place items from it.
+- **Plugins** add features without changing Excalidraw (`plugins/`, see `plugins/README.md`). The first: **collapse long text**. A box or text shrinks to its first line with "⋯ N more lines"; toggle it with the ▸/▾ button beside it, Alt+C, or the main menu. Claude sees the full text and can collapse or expand boxes too. The second: **keep links when pasting**. Text copied from a web page keeps its links; each linked line becomes its own text element with that link (in blue), grouped with the rest.
+- **Dark mode** by default. Switching the theme in the main menu is remembered in that browser.
 - **Undo Claude's last run** and a snapshot history. Stop interrupts a run. Model choice: Sonnet 5.5 by default, or Opus 5.5. Web search is a toggle.
 
-The code: `server/` (Node, no framework), `client/` (React and Vite), `prompts/` (Claude's instructions). See `AGENTS.md` for how the parts fit.
+The code: `server/` (Node, no framework), `client/` (React and Vite), `plugins/` (features built on top), `prompts/` (Claude's instructions). See `AGENTS.md` for how the parts fit.
 
 ## Port
 
@@ -24,6 +27,7 @@ The code: `server/` (Node, no framework), `client/` (React and Vite), `prompts/`
 | `/data/canvases` | `<id>.excalidraw` scenes (images embedded) and `<id>.meta.json` | yes |
 | `/data/files` | image files | yes |
 | `/data/history` | snapshots taken before each Claude run (the newest 50, plus one a day) | yes |
+| `/data/library` | the shared Excalidraw library (`library.excalidrawlib`) | yes |
 | `/data/chats`, `/data/trash`, `/data/usage.json` | the chat logs, deleted canvases and daily token totals | optional |
 | `/data/repo` | the misc_claude clone; re-cloned when missing | no |
 | `/data/claude` | Claude session files, so a chat survives a restart | no |
@@ -33,6 +37,7 @@ The code: `server/` (Node, no framework), `client/` (React and Vite), `prompts/`
 - `api.anthropic.com` on 443, through the Claude Agent SDK, which runs the bundled Claude Code binary as a child process.
 - GitHub over SSH on **port 443** (`ssh.github.com:443`; port 22 is blocked on the platform). This clones misc_claude and pushes the agent-notes commits. The host keys are pinned in `server/github_known_hosts`.
 - Cloudflare Access: the app fetches the team's public keys from `https://<team>/cdn-cgi/access/certs`.
+- `libraries.excalidraw.com`, from the owner's browser only: installing a library fetches its file from there (the one outside address the page's security policy allows). The server never contacts it.
 
 ## Memory
 
@@ -60,7 +65,7 @@ See `.env.example`: `PUBLIC_URL`, `DATA_DIR`, `MISC_CLAUDE_REPO`, `MISC_CLAUDE_B
 For the infra agent (ArachneDev/infra#271):
 
 - `egress: true` (api.anthropic.com on 443, ssh.github.com on 443, the Access keys)
-- volume `/data`. Back up `/data/canvases`, `/data/files` and `/data/history`, not `/data/repo` or `/data/claude`.
+- volume `/data`. Back up `/data/canvases`, `/data/chats`, `/data/files`, `/data/history` and `/data/library` (new in v1.1.0), not `/data/repo` or `/data/claude`.
 - `secrets_repo: excalidraw-secrets`, `app_secrets: true`, container name `web`
 - `port: 3000`. `health_cmd`: `node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"`
 - `memory: 1024m` until it is measured (see Memory)

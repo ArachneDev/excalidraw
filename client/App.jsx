@@ -1,15 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Excalidraw, MainMenu, CaptureUpdateAction, getVisibleSceneBounds } from "@excalidraw/excalidraw";
+import { Excalidraw, MainMenu, CaptureUpdateAction, getVisibleSceneBounds, useHandleLibrary } from "@excalidraw/excalidraw";
 import { Sync } from "./sync.js";
 import { api } from "./api.js";
 import { ClaudeSidebar } from "./Sidebar.jsx";
+import { usePluginHost, PluginLayer, PluginMenuItems } from "./plugins.jsx";
 
 const CLAUDE_COLOR = { background: "#ffd8a8", stroke: "#e8590c" };
 
+const ID = /^[a-z0-9-]{8,64}$/;
+// Back from libraries.excalidraw.com the hash is "#addLibrary=…&token=…" (then "#token=…"
+// once imported), not a canvas id: stay on the canvas the owner left from.
+const libraryReturn = () => /(^|&)(addLibrary|token)=/.test(location.hash.slice(1));
+
 function canvasFromHash() {
   const id = location.hash.replace(/^#/, "");
-  return /^[a-z0-9-]{8,64}$/.test(id) ? id : null;
+  if (ID.test(id)) return id;
+  const last = localStorage.getItem("lastCanvas");
+  return libraryReturn() && last && ID.test(last) ? last : null;
 }
+
+// One library for every canvas, kept on the server. Excalidraw loads it once and
+// saves it whenever it changes.
+const libraryAdapter = {
+  load: async () => ({ libraryItems: (await api.library()).libraryItems }),
+  save: async ({ libraryItems }) => { await api.saveLibrary(libraryItems); },
+};
+// Library installs come only from the official library site.
+const validateLibraryUrl = (url) => {
+  try { const u = new URL(url); return u.protocol === "https:" && u.host === "libraries.excalidraw.com"; } catch { return false; }
+};
 
 export function App() {
   const [canvasId, setCanvasId] = useState(canvasFromHash());
@@ -28,7 +47,8 @@ export function App() {
       try {
         const { canvases } = await api.canvases();
         const c = canvases[0] || (await api.createCanvas("First canvas"));
-        location.hash = c.id;
+        if (libraryReturn()) setCanvasId(c.id); // keep the hash for the library import
+        else location.hash = c.id;
       } catch (err) {
         setError(err.message);
       }
@@ -44,6 +64,22 @@ function Canvas({ canvasId }) {
   const apiRef = useRef(null);
   const syncRef = useRef(null);
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
+  const plugins = usePluginHost(excalidrawAPI);
+
+  useHandleLibrary({ excalidrawAPI, adapter: libraryAdapter, validateLibraryUrl });
+
+  // Remember this canvas for the return from the library site, and put its id back in
+  // the URL once the import has cleared "#addLibrary" (or the owner declined it).
+  useEffect(() => {
+    localStorage.setItem("lastCanvas", canvasId);
+    if (location.hash.slice(1) === canvasId) return;
+    const timer = setInterval(() => {
+      if (/(^|&)addLibrary=/.test(location.hash.slice(1))) return;
+      history.replaceState(null, "", `#${canvasId}`);
+      clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [canvasId]);
   const [server, setServer] = useState({ meta: null, chat: [], rules: { project: [], canvas: [] }, state: {}, snapshots: [], connected: false, partial: "", notice: null });
 
   const onMessage = useCallback((msg) => {
@@ -89,14 +125,21 @@ function Canvas({ canvasId }) {
 
   const command = useCallback((msg) => syncRef.current?.send(msg), []);
 
-  const initialData = useMemo(() => ({ appState: { name: "" } }), []);
+  // Dark by default; the owner's choice from the menu is remembered in this browser.
+  const initialData = useMemo(() => ({ appState: { name: "", theme: localStorage.getItem("theme") === "light" ? "light" : "dark" } }), []);
+  const onChange = (elements, appState) => {
+    syncRef.current?.changed();
+    plugins.changed();
+    if (appState?.theme && appState.theme !== localStorage.getItem("theme")) localStorage.setItem("theme", appState.theme);
+  };
 
   return (
     <div className="app">
       <Excalidraw
         excalidrawAPI={setExcalidrawAPI}
         initialData={initialData}
-        onChange={() => syncRef.current?.changed()}
+        onChange={onChange}
+        libraryReturnUrl={`${location.origin}/`}
         UIOptions={{ canvasActions: { loadScene: true, saveToActiveFile: false, export: { saveFileToDisk: true } } }}
         validateEmbeddable={false}
         renderTopRightUI={() => (
@@ -113,9 +156,12 @@ function Canvas({ canvasId }) {
           <MainMenu.Separator />
           <MainMenu.DefaultItems.ToggleTheme />
           <MainMenu.DefaultItems.ChangeCanvasBackground />
+          <MainMenu.Separator />
+          <PluginMenuItems api={excalidrawAPI} />
         </MainMenu>
         <ClaudeSidebar canvasId={canvasId} server={server} send={send} command={command} dismissNotice={() => setServer((s) => ({ ...s, notice: null }))} />
       </Excalidraw>
+      <PluginLayer api={excalidrawAPI} view={plugins.view} />
     </div>
   );
 }

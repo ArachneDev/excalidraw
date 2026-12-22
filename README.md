@@ -1,37 +1,76 @@
-# app-starter
+# excalidraw
 
-The template every new ArachneDev app repo is created from. It builds as is and passes the shared pipeline; edit `server.js` and keep the README sections below true.
+A private Excalidraw (0.18.1, the npm package) with Claude as a helper in a sidebar. You draw. When you press Send, Claude reads the canvas and edits it live: you see elements appear while it writes them, and its cursor shows where it works. Claude does nothing and uses no tokens until you press Send.
 
-`.github/ISSUE_TEMPLATE/new-app.yml` is the hosting request form for this template repo only; it is removed from new repos.
+- **Owner only.** It sits behind Cloudflare Access, and the app checks the Access token itself on every request and on the WebSocket upgrade.
+- **Canvases** are stored on the server, with a switcher, rename, duplicate and trash.
+- **Projects** are the top-level folders of `wilmerwennberg98/misc_claude`. Claude works inside the chosen folder: it reads its `.md` notes and nothing outside it. Changing the project, or pressing New chat, starts a fresh session.
+- **Lookups** run in the background. Claude draws a "⏳ Looking up…" placeholder, a separate short Claude query reads the notes (or the web, if you turned it on), and the result fills the placeholder or goes back to Claude.
+- **Rules.** Say "remember…" and Claude saves a rule to `<project>/excalidraw-agent-notes.md`, for the whole project or this canvas only. The file is committed and pushed to misc_claude.
+- **Undo Claude's last run** and a snapshot history. Stop interrupts a run. Model choice: Sonnet 5.5 by default, or Opus 5.5. Web search is a toggle.
 
-New here? [docs/developer-guide.md](docs/developer-guide.md) takes you from a repo request to a live release.
+The code: `server/` (Node, no framework), `client/` (React and Vite), `prompts/` (Claude's instructions). See `AGENTS.md` for how the parts fit.
 
 ## Port
 
-3000 (the `PORT` variable overrides it). The only route besides `/` is `/healthz`, which returns `ok <version>`, the `VERSION` build argument.
+3000 (`PORT` overrides it). `/healthz` returns `ok <version>` and needs no Access token. Every other path, and the WebSocket at `/ws`, returns 403 without a valid Access token for this app.
 
 ## Volumes
 
-None. The example writes nothing. List every path the app must keep, so the host can mount and back it up.
+`/data` (`DATA_DIR`), made at start-up:
+
+| Path | What | Back up |
+|---|---|---|
+| `/data/canvases` | `<id>.excalidraw` scenes (images embedded) and `<id>.meta.json` | yes |
+| `/data/files` | image files | yes |
+| `/data/history` | snapshots taken before each Claude run (the newest 50, plus one a day) | yes |
+| `/data/chats`, `/data/trash`, `/data/usage.json` | the chat logs, deleted canvases and daily token totals | optional |
+| `/data/repo` | the misc_claude clone; re-cloned when missing | no |
+| `/data/claude` | Claude session files, so a chat survives a restart | no |
 
 ## Dependencies
 
-None. List every external service (database, API, bot token) the app calls.
+- `api.anthropic.com` on 443, through the Claude Agent SDK, which runs the bundled Claude Code binary as a child process.
+- GitHub over SSH on **port 443** (`ssh.github.com:443`; port 22 is blocked on the platform). This clones misc_claude and pushes the agent-notes commits. The host keys are pinned in `server/github_known_hosts`.
+- Cloudflare Access: the app fetches the team's public keys from `https://<team>/cdn-cgi/access/certs`.
 
 ## Memory
 
-Peak about 57 MB of resident memory under load (3000 `/healthz` requests, 20 at a time) and about 16 MB idle [Local test, Node 22 on Alpine, 64 MB limit]. The pipeline default of 512m is plenty. Replace this with your own app's measured peak, and pass it as `memory` (peak plus 25 to 50 percent) if you want a tighter limit.
+[Unverified] **Not measured yet with a real run.** That needs the owner's Claude token. The stack has 1024m as an estimate. To measure: run one request that starts 4 lookups, watch `podman stats`, and replace this section with the peak. Pass peak plus 25 to 50 percent as `memory`. Each Claude session is a child process, and each running lookup is one more.
 
 ## Secrets
 
-The app reads them from `/run/secrets/app.json`, a JSON object (see `ci/app.json` for the shape). It passes each value to the code that needs it and never copies it into the environment. A missing file or key stops the app at start-up with `startup error: ...`. `ci/app.json` holds fake values for the pipeline's contract test only.
+The app reads them from `/run/secrets/app.json` only, never from the environment. Set them with `./set-secret NAME --container web`. `ci/app.json` holds fake values for the pipeline's contract test.
+
+| Key | What |
+|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | from `claude setup-token` on the owner's subscription. It is passed only to the Claude child process. |
+| `MISC_CLAUDE_DEPLOY_KEY` | an SSH private key, added to misc_claude as a deploy key **with write access** (for the notes commits) |
+| `ACCESS_AUD` | the Access application's AUD tag |
+| `ACCESS_TEAM_DOMAIN` | for example `<team>.cloudflareaccess.com` |
+
+**On the write key.** GitHub can't limit a deploy key to one file, so a compromised container could push anything to misc_claude. The app only ever commits `excalidraw-agent-notes.md`. Protect `main` in misc_claude against force-pushes, so any damage is limited to new commits that can be reverted.
+
+## Settings
+
+See `.env.example`: `PUBLIC_URL`, `DATA_DIR`, `MISC_CLAUDE_REPO`, `MISC_CLAUDE_BRANCH`, `DEFAULT_MODEL`, `MODELS`, `RESEARCH_MODEL` and `GIT_AUTHOR`.
+
+## Hosting values
+
+For the infra agent (ArachneDev/infra#271):
+
+- `egress: true` (api.anthropic.com on 443, ssh.github.com on 443, the Access keys)
+- volume `/data`. Back up `/data/canvases`, `/data/files` and `/data/history`, not `/data/repo` or `/data/claude`.
+- `secrets_repo: excalidraw-secrets`, `app_secrets: true`, container name `web`
+- `port: 3000`. `health_cmd`: `node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"`
+- `memory: 1024m` until it is measured (see Memory)
+- `hostnames: [draw.doublew.nu]`, with an Access app on the `whitelistusers` policy
+- release: production-url `https://draw.doublew.nu/healthz`, `promote: true`
 
 ## CI
 
-`.github/workflows/release.yml` calls the shared build in `ArachneDev/app-pipeline`: pull requests build, scan and run the contract test; a version tag such as `v1.0.0` also pushes the image to ghcr.io.
+`.github/workflows/release.yml` calls the shared build in `ArachneDev/app-pipeline`. Tests: `npm test` (node:test; it needs `git`). Run it in a container, never on the host.
 
 ## Before the first commit
 
 Install the gitleaks hook: `pip install pre-commit && pre-commit install`. Turn on GitHub push protection for the repo.
-
-Keep `AGENTS.md`: it carries the container contract for you and your agents.

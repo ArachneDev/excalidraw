@@ -1,0 +1,32 @@
+html, body, #root, .app { margin: 0; height: 100%; width: 100%; }
+.fatal { padding: 2rem; font-family: system-ui, sans-serif; }
+.claude-toggle { padding: 0 .8rem; height: 2.25rem; border-radius: .5rem; border: 1px solid var(--default-border-color, #ddd); background: var(--island-bg-color, #fff); color: var(--text-primary-color, #1e1e1e); cursor: pointer; font-weight: 600; }
+.claude-sidebar { width: 360px; }
+.cs-title { font-weight: 600; }
+.cs-offline { color: #e03131; font-weight: 400; margin-left: .5rem; font-size: .85em; }
+.cs-body { display: flex; flex-direction: column; gap: .5rem; padding: .5rem .75rem .75rem; height: 100%; box-sizing: border-box; font-size: 13px; }
+.cs-row { display: flex; gap: .35rem; align-items: center; }
+.cs-row select { flex: 1; min-width: 0; }
+.cs-body button, .cs-body select { font: inherit; padding: .3rem .5rem; border-radius: .35rem; border: 1px solid var(--default-border-color, #ccc); background: var(--island-bg-color, #fff); color: inherit; cursor: pointer; }
+.cs-body button:disabled { opacity: .45; cursor: default; }
+.cs-warn, .cs-notice { background: #fff4e6; color: #8a4b00; padding: .4rem .5rem; border-radius: .35rem; }
+.cs-notice { cursor: pointer; }
+.cs-rules ul { margin: .2rem 0 .4rem 1rem; padding: 0; }
+.cs-sub { font-weight: 600; margin-top: .25rem; }
+.cs-chat { flex: 1; overflow-y: auto; min-height: 120px; display: flex; flex-direction: column; gap: .35rem; border-top: 1px solid var(--default-border-color, #eee); padding-top: .4rem; }
+.cs-msg { white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
+.cs-user { align-self: flex-end; background: #e7f5ff; color: #1e1e1e; padding: .35rem .55rem; border-radius: .5rem; max-width: 90%; }
+.cs-assistant { padding: .1rem 0; }
+.cs-partial { opacity: .75; }
+.cs-tool { color: #868e96; font-size: 12px; }
+.cs-error { color: #e03131; }
+.cs-system { color: #868e96; font-style: italic; }
+.cs-status { color: #868e96; min-height: 1.2em; }
+.cs-input { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: .45rem; border-radius: .4rem; border: 1px solid var(--default-border-color, #ccc); background: var(--island-bg-color, #fff); color: inherit; }
+.cs-actions button { flex: 1; padding: .5rem; font-weight: 600; }
+.cs-send:not(:disabled) { background: #1971c2 !important; color: #fff !important; border-color: #1971c2 !important; }
+.cs-stop:not(:disabled) { background: #e03131 !important; color: #fff !important; border-color: #e03131 !important; }
+.cs-check { display: flex; align-items: center; gap: .25rem; white-space: nowrap; }
+.cs-history { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }
+.cs-history li { display: flex; gap: .4rem; align-items: center; margin-bottom: .2rem; }
+.cs-history span { color: #868e96; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

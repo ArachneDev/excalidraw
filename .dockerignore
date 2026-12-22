@@ -14,3 +14,8 @@ data/
 *.db
 ci/
 .pre-commit-config.yaml
+dist
+test
+e2e
+*.md
+!prompts/*.md

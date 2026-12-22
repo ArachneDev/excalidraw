@@ -43,7 +43,7 @@ The code: `server/` (Node, no framework), `client/` (React and Vite), `plugins/`
 
 ## Memory
 
-[Unverified] **Not measured yet with a real run.** That needs the owner's Claude token. The stack has 1024m as an estimate. To measure: run one request that starts 4 lookups, watch `podman stats`, and replace this section with the peak. Pass peak plus 25 to 50 percent as `memory`. Each Claude session is a child process, and each running lookup is one more.
+Measured on 2026-12-22 in production [Local test]: idle about 170 MB; peak 322 MiB during a real Claude run with one session and no background lookups. Not yet measured: a run with lookups (each running lookup is one more Claude process, probably 70 to 100 MB [Inference]) and `edit_image`, which ImageMagick's policy caps at 256 MiB per edit. A worst case of one run, 4 lookups and an edit stays near 1 GB, so keep `memory: 1024m`; measure again before lowering it.
 
 ## Secrets
 

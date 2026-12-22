@@ -56,8 +56,24 @@ The app reads them from `/run/secrets/app.json` only, never from the environment
 | `MISC_CLAUDE_DEPLOY_KEY` | an SSH private key, added to misc_claude as a deploy key **with write access** (for the notes commits) |
 | `ACCESS_AUD` | the Access application's AUD tag |
 | `ACCESS_TEAM_DOMAIN` | for example `<team>.cloudflareaccess.com` |
+| `MCP_TOKEN` | optional: turns on `/mcp`, the Claude chat connector (below). A long random string, for example from `openssl rand -base64 48`. Without it `/mcp` answers 404. |
 
 **On the write key.** GitHub can't limit a deploy key to one file, so a compromised container could push anything to misc_claude. The app only ever commits `excalidraw-agent-notes.md`. Protect `main` in misc_claude against force-pushes, so any damage is limited to new commits that can be reverted.
+
+## Claude chat connector (`/mcp`)
+
+Claude chat (claude.ai, the mobile app, and Claude Code cloud sessions signed in with the same account) can draw on the canvases through a custom connector. `/mcp` is an MCP server over Streamable HTTP. It offers `list_canvases`, `create_canvas` and the sidebar agent's drawing, picture and library tools; each tool takes the canvas id or name. Project notes, lookups and plugins are not offered.
+
+- **Login.** Anthropic's servers make the calls, so Cloudflare Access can't log them in. `/mcp` skips the Access check and needs `Authorization: Bearer <MCP_TOKEN>` instead (checked in constant time; failures are logged without the header).
+- **Drawing needs an open tab.** With no tab on that canvas, the tool tells Claude to ask you to open the canvas link. Reading the canvas works without a tab.
+- **Undo.** The first chat write after 10 quiet minutes takes a history snapshot and adds one line to the canvas chat, so you can undo the chat's work from History.
+
+Setup:
+1. Set the secret: `./set-secret MCP_TOKEN --container web`.
+2. Cloudflare Zero Trust → Access → Applications: add a self-hosted application for `draw.doublew.nu`, path `mcp`, with one **Bypass** policy that includes the IP ranges `160.79.104.0/21` and `153.61.208.0/20` (Anthropic's connector ranges). Confirm that this stays within the free plan before you create it.
+3. claude.ai → Settings → Connectors → Add custom connector: URL `https://draw.doublew.nu/mcp`, header `Authorization` with value `Bearer <the token>`.
+
+To rotate the token: set a new secret, restart, then remove and re-add the connector.
 
 ## Settings
 

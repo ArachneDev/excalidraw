@@ -12,7 +12,7 @@ import { makeAccessCheck } from "../../server/http/access.js";
 import { createApp } from "../../server/http/app.js";
 
 /** Call at the top of a test file; read what you need from the result inside each test. */
-export function useServer() {
+export function useServer({ secrets: extraSecrets = {} } = {}) {
   const TEAM = "team.example.com", AUD = "aud-1";
   let app, base, port, token, badToken, remote, work;
 
@@ -36,7 +36,7 @@ export function useServer() {
 
     const config = loadConfig({ PORT: "0", DATA_DIR: path.join(tmp, "data"), MISC_CLAUDE_REPO: remote, VERSION: "test" });
     const accessCheck = makeAccessCheck({ teamDomain: TEAM, aud: AUD, jwks: createLocalJWKSet({ keys: [jwk] }) });
-    app = createApp({ config, secrets: { CLAUDE_CODE_OAUTH_TOKEN: "x", MISC_CLAUDE_DEPLOY_KEY: "" }, accessCheck });
+    app = createApp({ config, secrets: { CLAUDE_CODE_OAUTH_TOKEN: "x", MISC_CLAUDE_DEPLOY_KEY: "", ...extraSecrets }, accessCheck });
     port = await app.start();
     await app.projects.lock;
     base = `http://127.0.0.1:${port}`;

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export const SECRET_KEYS = ["CLAUDE_CODE_OAUTH_TOKEN", "MISC_CLAUDE_DEPLOY_KEY", "ACCESS_AUD", "ACCESS_TEAM_DOMAIN"];
+// Optional: MCP_TOKEN turns on /mcp, the claude.ai connector (see README).
 
 export function loadSecrets(file = process.env.APP_JSON || "/run/secrets/app.json") {
   let secrets;

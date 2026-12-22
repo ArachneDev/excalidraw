@@ -37,13 +37,15 @@ Excalidraw 0.18.1 (the npm package) with a Claude helper. `README.md` says what 
 `docs/upgrading-excalidraw.md` covers Excalidraw upgrades; `plugins/README.md` covers plugins.
 
 Map: `server/http` (routes, WebSocket, Access), `server/canvas` (storage, sync, library),
-`server/claude` (sessions, tools in `tools/`, lookups, guard), `server/projects` (notes repo),
+`server/claude` (sessions, tools in `tools/`, lookups, guard), `server/mcp` (the claude.ai connector:
+the same tool groups behind `/mcp`), `server/projects` (notes repo),
 `client/canvas` (the Excalidraw wrapper), `client/ops` (the browser half of Claude's tools),
 `client/net`, `client/sidebar`, `client/plugin-host`, `plugins/<id>`, `test/` (mirrors `server/`), `e2e/scenarios`.
 
 Gotchas:
 
 - **Flow.** The browser tab owns the drawing. Claude's tools (`server/claude/tools/`) ask the owner's open tab to run an op (`client/ops/`), which commits with `CaptureUpdateAction.NEVER` and returns the touched elements; the server stores them and sends them to other tabs. With no tab open, a tool returns a clear error.
+- **Connector (`/mcp`).** It skips Cloudflare Access and checks `MCP_TOKEN` itself (`server/http/mcp.js`); keep that check in front of every MCP request. A new canvas tool reaches the connector only if its group is in `GROUPS` in `server/mcp/tools.js`; don't add `research`, `notes` or `plugins` there.
 - **Merge rule.** `server/canvas/reconcile.js` is a port of upstream `data/reconcile.ts`. The package can't be imported in Node, so don't try.
 - **Manual trigger.** Claude runs only after a `send` message. Never add timers or hooks that start a query on their own.
 - **Lockdown.** Built-in tools are fixed in `server/claude/session.js` (`BUILTIN`), canvas tools in `server/claude/tools/index.js`. Web on/off is enforced in `server/claude/guard.js`, never by changing the list. Add no Write, Edit or Bash tools; `edit_image` runs ImageMagick with arguments built from checked steps, under `server/claude/imagemagick/policy.xml` (never pass Claude's text through to `magick`). The only file Claude may change is `excalidraw-agent-notes.md`, through `update_agent_notes`.

@@ -1,31 +1,20 @@
 // One Claude session per canvas, started on the first Send and kept warm between
 // messages (streaming input). Nothing runs without a Send: lookups and their
 // follow-up turn belong to the run the owner started.
-import { query } from "@anthropic-ai/claude-agent-sdk";
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { makeCanvasServer, toolName, CANVAS_TOOL_NAMES, CANVAS_SERVER, pluginPrompt } from "./tools.js";
-import { makeGuardHook } from "./guard.js";
-import { PartialArrayReader } from "./partial-json.js";
+import { pluginPrompt } from "./tools/index.js";
+import { describeToolUse } from "./tool-log.js";
+import { addUsage } from "./usage.js";
+import { startQuery } from "./session.js";
+import { InputQueue, userMessage } from "./input-queue.js";
+import { onStreamEvent } from "./live-draw.js";
 import { Lookups } from "./research.js";
-import { viewContext, bounds, unionBounds } from "./scene.js";
-import { childEnv } from "./claude-env.js";
-import { restoreChanges } from "./history.js";
-import { Usage } from "./usage.js";
+import { viewContext, bounds, unionBounds } from "../canvas/scene.js";
+import { restoreChanges } from "../canvas/history.js";
 
-const BUILTIN = ["Read", "Glob", "Grep", "WebSearch", "WebFetch"]; // fixed list and order: toggling web never changes the prompt
-const STREAMED_TOOL = toolName("add_elements");
 
-class InputQueue {
-  constructor() { this.items = []; this.waiters = []; this.closed = false; }
-  push(m) { if (this.closed) return; const w = this.waiters.shift(); if (w) w({ value: m, done: false }); else this.items.push(m); }
-  close() { this.closed = true; for (const w of this.waiters.splice(0)) w({ value: undefined, done: true }); }
-  [Symbol.asyncIterator]() {
-    return { next: () => (this.items.length ? Promise.resolve({ value: this.items.shift(), done: false }) : this.closed ? Promise.resolve({ value: undefined, done: true }) : new Promise((r) => this.waiters.push(r))) };
-  }
-}
 
-const userMessage = (text) => ({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null });
 
 export class CanvasAgent {
   constructor({ config, token, store, hub, history, projects, notes, usage, library, canvasId }) {
@@ -85,7 +74,6 @@ export class CanvasAgent {
     const meta = this.meta();
     const input = new InputQueue();
     const abort = new AbortController();
-    const self = this;
     this.lookups = new Lookups({
       config: this.config, token: this.token, root: this.root(),
       webEnabled: () => this.web,
@@ -93,42 +81,7 @@ export class CanvasAgent {
       deliver: (job) => this.deliverLookup(job),
       onChange: () => this.pushState(),
     });
-    const server = makeCanvasServer({
-      canvas: () => this.canvas(),
-      op: (op, args, o) => this.op(op, args, o),
-      streamed: {
-        wait: () => self.run?.streamChain || Promise.resolve(),
-        get applied() { return self.run?.streamApplied || new Set(); },
-        confirm: (ids) => { for (const id of ids) self.run?.unconfirmed.delete(id); },
-      },
-      research: { start: (a) => this.lookups.start(a), status: () => this.lookups.status() },
-      notes: { update: (edit) => this.saveNote(edit) },
-      library: this.library,
-      pointAt: (l) => this.pointAt(l),
-    });
-    const allowed = [...BUILTIN, ...CANVAS_TOOL_NAMES];
-    const q = query({
-      prompt: input,
-      options: {
-        cwd: this.root(),
-        systemPrompt: this.systemPrompt(),
-        settingSources: [],
-        tools: BUILTIN,
-        allowedTools: allowed,
-        permissionMode: "dontAsk",
-        mcpServers: { [CANVAS_SERVER]: server },
-        strictMcpConfig: true,
-        hooks: { PreToolUse: [{ hooks: [makeGuardHook(() => ({ root: this.root(), webEnabled: this.web }), new Set(allowed))] }] },
-        includePartialMessages: true,
-        model,
-        effort: "medium",
-        maxTurns: this.config.limits.maxTurns,
-        resume: meta.sessionId || undefined,
-        abortController: abort,
-        env: childEnv({ token: this.token, configDir: this.config.dirs.claude }),
-        stderr: (d) => { if (/error/i.test(d)) console.error(`claude[${this.canvasId.slice(0, 8)}]: ${d.trim().slice(0, 500)}`); },
-      },
-    });
+    const q = startQuery(this, { model, input, abort, resume: meta.sessionId || undefined });
     this.session = { q, input, abort, model, project: meta.project, readers: new Map() };
     this.pump(this.session);
   }
@@ -168,7 +121,7 @@ export class CanvasAgent {
       if (this.meta().sessionId !== m.session_id) this.store.updateMeta(this.canvasId, { sessionId: m.session_id });
       return;
     }
-    if (m.type === "stream_event" && !m.parent_tool_use_id) return this.onStreamEvent(s, m.event);
+    if (m.type === "stream_event" && !m.parent_tool_use_id) return onStreamEvent(this, s, m.event);
     if (m.type === "assistant" && !m.parent_tool_use_id) {
       const text = (m.message?.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
       if (text) this.log({ role: "assistant", text });
@@ -187,39 +140,7 @@ export class CanvasAgent {
     }
   }
 
-  onStreamEvent(s, ev) {
-    if (!ev || !this.run) return;
-    if (ev.type === "content_block_start") {
-      if (ev.content_block?.type === "tool_use" && ev.content_block.name === STREAMED_TOOL) s.readers.set(ev.index, new PartialArrayReader("elements"));
-    } else if (ev.type === "content_block_delta") {
-      if (ev.delta?.type === "text_delta") this.broadcast({ t: "chatDelta", text: ev.delta.text });
-      else if (ev.delta?.type === "input_json_delta") {
-        const reader = s.readers.get(ev.index);
-        if (reader) for (const el of reader.push(ev.delta.partial_json || "")) this.applyStreamed(el);
-      }
-    } else if (ev.type === "content_block_stop") {
-      s.readers.delete(ev.index);
-    } else if (ev.type === "message_start") {
-      this.broadcast({ t: "chatDelta", reset: true });
-    }
-  }
 
-  /** Draw one element while Claude is still writing the call; the tool handler later skips it. */
-  applyStreamed(el) {
-    const run = this.run;
-    if (!run || typeof el?.id !== "string" || run.streamApplied.has(el.id)) return;
-    run.streamChain = run.streamChain.then(async () => {
-      if (this.run !== run || run.stopping) return;
-      try {
-        const res = await this.op("add", { elements: [el], streaming: true });
-        if (res.created?.length && !res.errors?.length) {
-          run.streamApplied.add(el.id);
-          run.unconfirmed.add(el.id);
-          this.pointAt(res.created);
-        }
-      } catch { /* the tool call itself will report problems */ }
-    });
-  }
 
   async send({ text, selection, viewport, model, web, ws }) {
     if (typeof text !== "string" || !text.trim()) return;
@@ -336,23 +257,4 @@ export class CanvasAgent {
     this.lookups?.cancel();
     this.closeSession();
   }
-}
-
-function describeToolUse(b) {
-  const name = String(b.name || "").replace(`mcp__${CANVAS_SERVER}__`, "");
-  const i = b.input || {};
-  const n = i.elements?.length ?? i.changes?.length ?? i.ids?.length ?? i.nodes?.length;
-  const detail = i.question ? `: ${String(i.question).slice(0, 80)}` : i.file_path ? `: ${path.basename(i.file_path)}` : i.pattern ? `: ${i.pattern}` : i.query ? `: ${String(i.query).slice(0, 80)}` : n != null ? ` (${n})` : "";
-  return `${name}${detail}`;
-}
-
-function addUsage(a, u) {
-  if (!u) return a;
-  const t = a || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  return {
-    input: t.input + (u.input_tokens || 0),
-    output: t.output + (u.output_tokens || 0),
-    cacheRead: t.cacheRead + (u.cache_read_input_tokens || 0),
-    cacheWrite: t.cacheWrite + (u.cache_creation_input_tokens || 0),
-  };
 }

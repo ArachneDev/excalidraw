@@ -2,8 +2,8 @@
 // shortcuts, and their reaction to scene changes. See plugins/README.md.
 import { useEffect, useRef, useState } from "react";
 import { MainMenu } from "@excalidraw/excalidraw";
-import { PLUGINS } from "../plugins/index.js";
-import { helpers, registerPlugins } from "./ops.js";
+import { PLUGINS } from "../../plugins/index.js";
+import { helpers, registerPlugins } from "../ops/index.js";
 
 registerPlugins(PLUGINS);
 
@@ -38,6 +38,7 @@ export function usePluginHost(api) {
         }
       }
     };
+    // EXCALIDRAW-INTERNAL: Excalidraw listens for paste on document; we listen on window, capture phase.
     // Paste: plugins see it before Excalidraw (which listens on document) and may take it over.
     // The pointer is tracked so pasted content lands where the mouse is, as Excalidraw does.
     const pointer = { x: null, y: null };

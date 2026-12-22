@@ -117,6 +117,7 @@ function Overlay({ api, elements, appState, helpers: h }) {
       const label = el.type === "text" ? el : byId.get((el.boundElements || []).find((b) => b.type === "text")?.id);
       if (!label || !canCollapse(textOf(label))) continue;
     }
+    // EXCALIDRAW-INTERNAL: scene-to-screen math and appState field names (scrollX, zoom.value, isResizing…).
     const left = (el.x + appState.scrollX) * zoom - 24;
     const top = (el.y + appState.scrollY) * zoom;
     if (left < -30 || top < -30 || left > appState.width || top > appState.height) continue;

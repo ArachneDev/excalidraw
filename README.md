@@ -65,7 +65,7 @@ See `.env.example`: `PUBLIC_URL`, `DATA_DIR`, `MISC_CLAUDE_REPO`, `MISC_CLAUDE_B
 For the infra agent (ArachneDev/infra#271):
 
 - `egress: true` (api.anthropic.com on 443, ssh.github.com on 443, the Access keys)
-- volume `/data`. Back up `/data/canvases`, `/data/chats`, `/data/files`, `/data/history` and `/data/library` (new in v1.1.0), not `/data/repo` or `/data/claude`.
+- volume `/data`. Back up `/data/canvases`, `/data/chats`, `/data/files`, `/data/history` and `/data/library` (new in v1.1.1), not `/data/repo` or `/data/claude`.
 - `secrets_repo: excalidraw-secrets`, `app_secrets: true`, container name `web`
 - `port: 3000`. `health_cmd`: `node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"`
 - `memory: 1024m` until it is measured (see Memory)

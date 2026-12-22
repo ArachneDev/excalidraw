@@ -32,14 +32,24 @@ Check your change: open a pull request. The pipeline builds the image, runs it u
 
 ## This app
 
-Excalidraw 0.18.1 (the npm package) with a Claude helper. Read `README.md` first.
+Excalidraw 0.18.1 (the npm package) with a Claude helper. `README.md` says what it does;
+`docs/code-structure.md` says where code goes (read it before adding files);
+`docs/upgrading-excalidraw.md` covers Excalidraw upgrades; `plugins/README.md` covers plugins.
 
-- **Flow.** The browser tab owns the drawing. Claude's tools (`server/tools.js`) ask the owner's open tab to carry out an op (`client/ops.js`): add, update, arrange, group, delete, diagram, mermaid, check, screenshot, placeholder or fill. The tab runs it with Excalidraw's own helpers and `CaptureUpdateAction.NEVER`, and returns the elements it touched. The server stores them and sends them to other tabs. With no tab open, a tool returns a clear error.
-- **Merge rule.** `server/reconcile.js` is a port of upstream `data/reconcile.ts`. The package can't be imported in Node, so don't try.
+Map: `server/http` (routes, WebSocket, Access), `server/canvas` (storage, sync, library),
+`server/claude` (sessions, tools in `tools/`, lookups, guard), `server/projects` (notes repo),
+`client/canvas` (the Excalidraw wrapper), `client/ops` (the browser half of Claude's tools),
+`client/net`, `client/sidebar`, `client/plugin-host`, `plugins/<id>`, `test/` (mirrors `server/`), `e2e/scenarios`.
+
+Gotchas:
+
+- **Flow.** The browser tab owns the drawing. Claude's tools (`server/claude/tools/`) ask the owner's open tab to run an op (`client/ops/`), which commits with `CaptureUpdateAction.NEVER` and returns the touched elements; the server stores them and sends them to other tabs. With no tab open, a tool returns a clear error.
+- **Merge rule.** `server/canvas/reconcile.js` is a port of upstream `data/reconcile.ts`. The package can't be imported in Node, so don't try.
 - **Manual trigger.** Claude runs only after a `send` message. Never add timers or hooks that start a query on their own.
-- **Lockdown.** The tool list is fixed in `server/agent.js` (`BUILTIN` plus `CANVAS_TOOL_NAMES`). Keep its order: changing it breaks the prompt cache. Web on/off is enforced in `server/guard.js`, never by changing the list. Add no Write, Edit or Bash tools. The only file Claude may change is `excalidraw-agent-notes.md`, through `update_agent_notes`.
-- **Same prompt bytes.** `systemPrompt()` must give the same text for the same project and canvas. Per-request context (viewport, selection, web state) goes in the user message. A test checks this.
-- **Git.** Use ssh.github.com:443 only (port 22 is blocked). The host keys are pinned in `server/github_known_hosts`.
-- **Plugins** live in `plugins/<id>/` (`manifest.js` shared with the server, `client.jsx` for the browser) and are listed in `plugins/manifests.js` and `plugins/index.js`. Their state goes in elements' `customData`, never in separate storage. They use `helpers` from `client/ops.js`. Claude reaches them through one tool, `plugin_action`, so adding a plugin never adds tools. See `plugins/README.md`.
-- **Library.** The browser owns it (Excalidraw's library adapter loads and saves it whole through `/api/library`); the server only stores it and lets Claude read and insert items. Installs come only from `https://libraries.excalidraw.com` (`validateLibraryUrl` and the CSP `connect-src`).
-- **Tests.** Run `npm test` in a node:26-alpine container with `git`, never on the host. Name smoke containers `excalidraw-smoke-*`, and on this host use `podman --cgroup-manager=cgroupfs`.
+- **Lockdown.** Built-in tools are fixed in `server/claude/session.js` (`BUILTIN`), canvas tools in `server/claude/tools/index.js`. Web on/off is enforced in `server/claude/guard.js`, never by changing the list. Add no Write, Edit or Bash tools. The only file Claude may change is `excalidraw-agent-notes.md`, through `update_agent_notes`.
+- **Same prompt bytes.** `systemPrompt()` must give the same text for the same project and canvas. Per-request context goes in the user message. A test checks this.
+- **Git.** ssh.github.com:443 only (port 22 is blocked); host keys pinned in `server/projects/github_known_hosts`.
+- **Plugins.** State in elements' `customData`, never separate storage. App code only through `helpers` (`client/ops/plugins.js`). Claude reaches every plugin through one tool, `plugin_action`.
+- **Library.** The browser owns it (Excalidraw's adapter, `/api/library`); installs only from `https://libraries.excalidraw.com` (`validateLibraryUrl` and CSP `connect-src`).
+- **Excalidraw internals.** Mark any reliance on them with `EXCALIDRAW-INTERNAL:`; never patch the package.
+- **Tests.** `npm run lint`, `npm test` and `e2e/run.mjs` in a node:26-alpine container, never on the host. Name containers `excalidraw-smoke-*`; on this host use `podman --cgroup-manager=cgroupfs`.

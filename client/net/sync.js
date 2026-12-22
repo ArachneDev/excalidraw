@@ -2,7 +2,7 @@
 // merges incoming ones with Excalidraw's own reconcileElements, and runs the
 // operations Claude's tools ask for. Reconnects on its own.
 import { reconcileElements, CaptureUpdateAction } from "@excalidraw/excalidraw";
-import { runOp } from "./ops.js";
+import { runOp } from "../ops/index.js";
 
 const SEND_MS = 50;
 

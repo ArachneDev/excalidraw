@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Sidebar } from "@excalidraw/excalidraw";
-import { api } from "./api.js";
+import { api } from "../net/api.js";
 
 const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
 const time = (at) => new Date(at).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });

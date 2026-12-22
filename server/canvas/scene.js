@@ -1,6 +1,6 @@
 // Read-only views of a scene for Claude: a compact text form, bounds, free space
 // and the context sent with each request. Never raw element JSON.
-import { MANIFESTS } from "../plugins/manifests.js";
+import { MANIFESTS } from "../../plugins/manifests.js";
 
 export function bounds(el) {
   if ((el.type === "arrow" || el.type === "line" || el.type === "freedraw") && Array.isArray(el.points) && el.points.length) {

@@ -10,6 +10,7 @@ const copyFonts = () => ({
   },
 });
 
+// EXCALIDRAW-INTERNAL: the exact esm.sh template string; the Containerfile grep fails the build if it changes.
 // Excalidraw's font loader adds https://esm.sh/... as a fallback after our own path
 // (the copy inside @excalidraw/cli's layout module requests it too). Point it at our
 // origin instead; the server maps /_esm/<pkg>/dist/prod/fonts/* to /fonts/*.

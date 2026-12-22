@@ -50,7 +50,7 @@ Spread the manifest and add any of these:
 | `beforeTextEdit(helpers, scene, id)` | Before Claude changes an element's text. Return a function to run after the edit, or null. |
 | `actions: {name(api, args, helpers)}` | What Claude calls through `plugin_action`. Validate `args`. Return `{message, elements, ids}`: `elements` are the touched elements (from `scene.commit()`), so the server stores them. |
 
-`helpers` (from `client/ops.js`):
+`helpers` (from `client/ops/plugins.js`):
 
 - `new Scene(api)`: a working copy. `get(id)`, `update(id, fields)`, `put(el)`, `boundText(el)`, `all`, `byId`, then `commit(captureUpdate)`. The default `NEVER` keeps a change out of the owner's undo history (use it for Claude's actions); pass `CaptureUpdateAction.IMMEDIATELY` for the owner's own clicks.
 - `setText(scene, el, text, fontSize?)`, `refitLabel(scene, containerId, labelId)`: change text and keep labels wrapped and centred.
@@ -61,5 +61,5 @@ Spread the manifest and add any of these:
 
 1. Make `plugins/<id>/manifest.js` and `plugins/<id>/client.jsx`.
 2. Add it to `manifests.js` and `index.js`.
-3. Add tests: pure parts in `test/unit.test.js`, browser behaviour in `e2e/run.mjs`.
+3. Add tests: pure parts in `test/plugins/<id>.test.js`, browser behaviour in `e2e/scenarios/<id>.mjs`.
 4. Build and run the tests (README, "CI").

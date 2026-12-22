@@ -50,7 +50,7 @@ export function makeCanvasServer(ctx) {
 
 export const CANVAS_TOOL_NAMES = [
   "get_scene", "find_space", "check_layout", "get_screenshot",
-  "add_elements", "add_diagram", "add_mermaid", "add_image", "edit_image", "update_elements", "arrange", "group", "delete_elements",
+  "add_elements", "add_diagram", "add_mermaid", "find_images", "add_image", "edit_image", "update_elements", "arrange", "group", "delete_elements",
   "research", "research_status", "library_list", "insert_library_item",
   ...(PLUGIN_ACTIONS.length ? ["plugin_action"] : []), "update_agent_notes",
 ].map(toolName);

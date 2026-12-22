@@ -49,12 +49,13 @@ export async function assertPublicHost(hostname) {
   }
 }
 
-async function fetchPublic(url) {
+/** GET an https URL on a public address, following and re-checking redirects; at most 8 MB. */
+export async function fetchPublic(url, accept = "image/png,image/jpeg,image/gif,image/webp,text/html;q=0.8") {
   let target = new URL(url);
   for (let hop = 0; hop < 4; hop++) {
     if (target.protocol !== "https:") throw new Error("Only https:// image URLs are allowed.");
     await assertPublicHost(target.hostname);
-    const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { accept: "image/png,image/jpeg,image/gif,image/webp,text/html;q=0.8", "user-agent": "Mozilla/5.0 (compatible; excalidraw-claude)" } });
+    const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { accept, "user-agent": "excalidraw-claude/1.1 (self-hosted whiteboard)" } });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) { target = new URL(res.headers.get("location"), target); continue; }
     if (!res.ok) throw new Error(`${target.host} answered HTTP ${res.status}.`);
     if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("It is larger than 8 MB.");

@@ -9,6 +9,7 @@ A private Excalidraw (0.18.1, the npm package) with Claude as a helper in a side
 - **Rules.** Say "remember…" and Claude saves a rule to `<project>/excalidraw-agent-notes.md`, for the whole project or this canvas only. The file is committed and pushed to misc_claude.
 - **Library.** One Excalidraw library shared by every canvas, saved on the server. Import `.excalidrawlib` files, or use "Browse libraries" in the Library panel to install from libraries.excalidraw.com. Claude can list the library and place items from it.
 - **Plugins** add features without changing Excalidraw (`plugins/`, see `plugins/README.md`). The first: **collapse long text**. A box or text shrinks to its first line with "⋯ N more lines"; toggle it with the ▸/▾ button beside it, Alt+C, or the main menu. Claude sees the full text and can collapse or expand boxes too. The second: **keep links when pasting**. Text copied from a web page keeps its links; each linked line becomes its own text element with that link (in blue), grouped with the rest.
+- **Dark mode** by default. Switching the theme in the main menu is remembered in that browser.
 - **Undo Claude's last run** and a snapshot history. Stop interrupts a run. Model choice: Sonnet 5.5 by default, or Opus 5.5. Web search is a toggle.
 
 The code: `server/` (Node, no framework), `client/` (React and Vite), `plugins/` (features built on top), `prompts/` (Claude's instructions). See `AGENTS.md` for how the parts fit.

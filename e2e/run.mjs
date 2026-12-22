@@ -37,6 +37,8 @@ await page.waitForSelector(".excalidraw", { timeout: 30000 });
 for (let i = 0; i < 50 && app.hub.count?.(canvas.id) !== 1; i++) await new Promise((r) => setTimeout(r, 200));
 await new Promise((r) => setTimeout(r, 1000));
 
+check("theme: dark by default", await page.evaluate(() => !!document.querySelector(".excalidraw.theme--dark")));
+
 const op = async (name, args) => {
   try { return await agent.op(name, args, { slow: true }); } catch (err) { return { error: err.message }; }
 };

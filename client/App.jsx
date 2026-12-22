@@ -125,14 +125,20 @@ function Canvas({ canvasId }) {
 
   const command = useCallback((msg) => syncRef.current?.send(msg), []);
 
-  const initialData = useMemo(() => ({ appState: { name: "" } }), []);
+  // Dark by default; the owner's choice from the menu is remembered in this browser.
+  const initialData = useMemo(() => ({ appState: { name: "", theme: localStorage.getItem("theme") === "light" ? "light" : "dark" } }), []);
+  const onChange = (elements, appState) => {
+    syncRef.current?.changed();
+    plugins.changed();
+    if (appState?.theme && appState.theme !== localStorage.getItem("theme")) localStorage.setItem("theme", appState.theme);
+  };
 
   return (
     <div className="app">
       <Excalidraw
         excalidrawAPI={setExcalidrawAPI}
         initialData={initialData}
-        onChange={() => { syncRef.current?.changed(); plugins.changed(); }}
+        onChange={onChange}
         libraryReturnUrl={`${location.origin}/`}
         UIOptions={{ canvasActions: { loadScene: true, saveToActiveFile: false, export: { saveFileToDisk: true } } }}
         validateEmbeddable={false}

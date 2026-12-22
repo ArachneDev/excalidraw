@@ -7,14 +7,27 @@ import { describeCandidates } from "../page-images.js";
 import { editImage } from "../image-edit.js";
 
 const pct = z.number().min(0).max(100);
+const hex = z.string().describe("#rrggbb");
 const stepSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("remove_background"), color: z.string().optional().describe('#rrggbb, or "auto" (default) for the top-left corner'), fuzz: z.number().min(0).max(60).optional().describe("Colour tolerance in percent, default 12"), everywhere: z.boolean().optional().describe("Also inside the subject (holes in a logo); default only the area joined to the edges") }),
-  z.object({ op: z.literal("trim") }),
+  z.object({ op: z.literal("remove_background"), color: z.string().optional().describe('#rrggbb, or "auto" (default) for the top-left corner'), fuzz: z.number().min(0).max(60).optional().describe("Colour tolerance in percent, default 12"), everywhere: z.boolean().optional().describe("Also inside the subject (holes in a logo); default only the area joined to the edges"), feather: z.number().min(0).max(3).optional().describe("Soften the cut edge, pixels; 1 is usually enough") }),
+  z.object({ op: z.literal("trim") }).describe("Cut away empty or transparent edges"),
   z.object({ op: z.literal("crop"), x: pct, y: pct, width: pct, height: pct }).describe("In percent of the picture"),
-  z.object({ op: z.literal("resize"), width: z.number().int().min(8).max(4000).describe("New width in pixels") }),
+  z.object({ op: z.literal("resize"), width: z.number().int().min(8).max(3000).describe("New width in pixels, at most 3000") }),
   z.object({ op: z.literal("rotate"), degrees: z.number().min(-360).max(360) }),
   z.object({ op: z.literal("flip"), direction: z.enum(["horizontal", "vertical"]) }),
   z.object({ op: z.literal("grayscale") }),
+  z.object({ op: z.literal("round_corners"), radius: z.number().min(1).max(50).optional().describe("Percent of the shorter side, default 8; 50 makes a circle or pill") }),
+  z.object({ op: z.literal("drop_shadow"), opacity: pct.optional().describe("default 50"), blur: z.number().min(0).max(20).optional().describe("default 4"), offset: z.number().min(0).max(50).optional().describe("px, default 6") }),
+  z.object({ op: z.literal("pad"), pixels: z.number().min(1).max(500), color: z.string().optional().describe('#rrggbb for a coloured border, default "none" (transparent space)') }),
+  z.object({ op: z.literal("adjust"), brightness: z.number().min(-100).max(100).optional(), contrast: z.number().min(-100).max(100).optional(), saturation: z.number().min(0).max(300).optional().describe("Percent, 100 unchanged, 0 gray") }),
+  z.object({ op: z.literal("auto_level") }).describe("Stretch the colours to the full range (dull scans, screenshots)"),
+  z.object({ op: z.literal("invert") }).describe("Negative; keeps transparency. Turns a black-on-white drawing light-on-dark for the dark theme"),
+  z.object({ op: z.literal("tint"), color: hex, amount: pct.optional().describe("default 30") }),
+  z.object({ op: z.literal("sharpen"), amount: z.number().min(0.3).max(3).optional() }),
+  z.object({ op: z.literal("blur"), amount: z.number().min(0.3).max(20).optional() }),
+  z.object({ op: z.literal("line_art"), threshold: z.number().min(1).max(99).optional().describe("Percent of brightness, default 50; lower keeps fewer dark lines") }).describe("Black and white only, on white"),
+  z.object({ op: z.literal("opacity"), percent: pct }),
+  z.object({ op: z.literal("flatten"), color: hex.optional().describe("default #ffffff") }).describe("Fill transparency with a colour"),
 ]);
 
 /** ctx and run: see index.js. */
@@ -51,7 +64,7 @@ export function imageTools(ctx, run) {
     ),
     tool(
       "edit_image",
-      "Edit a picture on the canvas with simple steps, in order: remove_background (makes a plain or near-plain background transparent; not for busy photo backgrounds), trim (cut away empty or transparent edges), crop (percent), resize, rotate, flip, grayscale. The result is a PNG and replaces the picture in place, keeping its scale; copy: true places the edited version beside it instead. Check the result with get_screenshot.",
+      "Edit a picture on the canvas with steps, applied in order. Cut-outs: remove_background (plain or near-plain backgrounds only, not busy photos; feather 1 softens the edge), trim. Framing: crop (percent), resize, rotate, flip, round_corners, drop_shadow, pad (space or a coloured border). Colour: adjust (brightness, contrast, saturation), auto_level, grayscale, invert, tint, line_art, opacity, flatten. Sharpen, blur. Photos are turned upright first. The result is a PNG and replaces the picture in place, keeping its scale; copy: true places the edited version beside it instead. Check the result with get_screenshot.",
       {
         id: z.string().describe("The image element's id"),
         steps: z.array(stepSchema).min(1).max(10),

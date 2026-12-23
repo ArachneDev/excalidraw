@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sniffImage, loadImage, assertPublicHost } from "../../server/claude/images.js";
+import https from "node:https";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
+import { sniffImage, loadImage } from "../../server/claude/images.js";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==", "base64");
 
@@ -36,13 +39,6 @@ test("images: a project picture loads; outside paths, wrong formats and web-off 
   await assert.rejects(loadImage({ source: "http://example.com/a.png", root, webEnabled: true }), /Only https/);
 });
 
-test("images: private and local addresses are refused", async () => {
-  for (const h of ["127.0.0.1", "10.1.2.3", "192.168.0.10", "169.254.169.254", "[::1]", "[::ffff:127.0.0.1]", new URL("https://[::ffff:127.0.0.1]/").hostname, "localhost"]) {
-    await assert.rejects(assertPublicHost(h), /private address/, h);
-  }
-  await assertPublicHost("93.184.215.14");
-});
-
 test("page images: preview image first, relative and lazy sources resolved, icons and SVG skipped", async () => {
   const { findImages, describeCandidates } = await import("../../server/claude/page-images.js");
   const html = `<html><head><base href="/articles/">
@@ -66,13 +62,19 @@ test("page images: preview image first, relative and lazy sources resolved, icon
 });
 
 test("images: a page URL gives its pictures; redirects are followed and re-checked", async (t) => {
+  const answer = (statusCode, headers, body = []) => Object.assign(Readable.from(body), { statusCode, headers });
   const pages = {
-    "https://93.184.215.14/story": () => new Response('<meta property="og:image" content="/hero.png"><img src="/a.jpg" alt="A">', { headers: { "content-type": "text/html; charset=utf-8" } }),
-    "https://93.184.215.14/hero.png": () => new Response(null, { status: 302, headers: { location: "https://93.184.215.15/real.png" } }),
-    "https://93.184.215.15/real.png": () => new Response(PNG, { headers: { "content-type": "image/png" } }),
-    "https://93.184.215.14/sneaky.png": () => new Response(null, { status: 302, headers: { location: "https://127.0.0.1/admin.png" } }),
+    "https://93.184.215.14/story": () => answer(200, { "content-type": "text/html; charset=utf-8" }, [Buffer.from('<meta property="og:image" content="/hero.png"><img src="/a.jpg" alt="A">')]),
+    "https://93.184.215.14/hero.png": () => answer(302, { location: "https://93.184.215.15/real.png" }),
+    "https://93.184.215.15/real.png": () => answer(200, { "content-type": "image/png" }, [PNG]),
+    "https://93.184.215.14/sneaky.png": () => answer(302, { location: "https://127.0.0.1/admin.png" }),
   };
-  t.mock.method(globalThis, "fetch", async (url) => (pages[String(url)] || (() => new Response("nope", { status: 404 })))());
+  t.mock.method(https, "request", (url) => {
+    const req = new EventEmitter();
+    req.end = () => req.emit("response", (pages[String(url)] || (() => answer(404, {})))());
+    req.destroy = () => {};
+    return req;
+  });
 
   const page = await loadImage({ source: "https://93.184.215.14/story", webEnabled: true });
   assert.equal(page.page, "https://93.184.215.14/story");

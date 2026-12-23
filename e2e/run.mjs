@@ -16,6 +16,7 @@ import library from "./scenarios/library.mjs";
 import images from "./scenarios/images.mjs";
 import upgrade from "./scenarios/upgrade.mjs";
 import mcp from "./scenarios/mcp.mjs";
+import editTools from "./scenarios/edit-tools.mjs";
 
 const require = createRequire(process.env.PW_DIR + "/");
 const { chromium } = require("playwright-core");
@@ -55,7 +56,7 @@ const stored = () => [...app.store.open(canvas.id).elements.values()].filter((e)
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const ctx = { app, canvas, agent, browser, page, port, OUT, path, op, stored, check, wait, external, consoleErrors, libraryRequests, describe };
 // SCENARIO=images runs only that one (names as below); DEBUG=1 prints the page's console.
-const SCENARIOS = { ops, collapse, "paste-links": pasteLinks, library, images, mcp, upgrade };
+const SCENARIOS = { ops, collapse, "paste-links": pasteLinks, library, images, "edit-tools": editTools, mcp, upgrade };
 if (process.env.DEBUG) page.on("console", (m) => console.log(`[page ${m.type()}] ${m.text()}`));
 for (const [name, scenario] of Object.entries(SCENARIOS)) if (!process.env.SCENARIO || process.env.SCENARIO === name) await scenario(ctx);
 

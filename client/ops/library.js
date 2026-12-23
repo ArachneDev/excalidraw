@@ -4,8 +4,10 @@ import { setFrame } from "./elements.js";
 import { Scene, bbox, randomId, summary } from "./scene.js";
 
 /** Insert a library item's elements at x, y with fresh ids (prefix-1, prefix-2, …). */
-export function insertLibrary(api, { elements, x, y, frame, prefix = "lib" }) {
+export function insertLibrary(api, { elements, files, x, y, frame, prefix = "lib" }) {
   const scene = new Scene(api);
+  // EXCALIDRAW-INTERNAL: BinaryFileData; imported pictures come with their files.
+  if (files?.length) api.addFiles(files);
   const src = (elements || []).filter((e) => !e.isDeleted);
   if (!src.length) throw new Error("that library item has no elements");
   const boxes = src.map(bbox);
@@ -38,6 +40,7 @@ export function insertLibrary(api, { elements, x, y, frame, prefix = "lib" }) {
     updated: Date.now(),
     isDeleted: false,
     customData: { ...(e.customData || {}), by: "claude" },
+    ...(e.type === "image" ? { status: "saved" } : {}),
   }));
   for (const el of restoreElements(copies, null, { repairBindings: true })) scene.put(el);
   const fresh = new Set(ids.values());
@@ -45,4 +48,14 @@ export function insertLibrary(api, { elements, x, y, frame, prefix = "lib" }) {
   const touched = scene.commit();
   const created = touched.filter((e) => fresh.has(e.id));
   return { created: created.map(summary), elements: touched };
+}
+
+/** Add the items of a .excalidrawlib file (its JSON text) to the owner's library; Excalidraw saves it to the server. */
+export async function addLibrary(api, { json }) {
+  // EXCALIDRAW-INTERNAL: updateLibrary takes a Blob and parses v1 and v2 library files.
+  const before = new Set((await api.updateLibrary({ libraryItems: [], merge: true })).map((i) => i.id));
+  const blob = new Blob([json], { type: "application/vnd.excalidrawlib+json" });
+  const after = await api.updateLibrary({ libraryItems: blob, merge: true, openLibraryMenu: false });
+  const added = after.filter((i) => !before.has(i.id));
+  return { added: added.map((i) => i.name || "(unnamed)"), total: after.length };
 }

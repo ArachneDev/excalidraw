@@ -31,7 +31,7 @@ export async function placeLayout(api, res, args) {
   if (args.frame && !scene.get(args.frame)) throw new Error(`frame ${args.frame} not found`);
   const els = normalizeLayout(res.elements, args);
   for (const el of els) {
-    if (scene.byId.has(el.id)) throw new Error(`id ${el.id} already exists`);
+    if (scene.get(el.id)) throw new Error(`id ${el.id} already exists`);
     scene.put(el);
   }
   const touched = scene.commit();

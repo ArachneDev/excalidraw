@@ -8,10 +8,10 @@ import { createHash } from "node:crypto";
 import { sniffImage, MAX_IMAGE_BYTES } from "./images.js";
 import { STEPS, MAX_SIDE } from "./image-steps.js";
 
-const FORMAT = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp" };
+export const FORMAT = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp" };
 const TMP = "/tmp/magick"; // the platform's writable tmpfs
 
-function magick(args, input) {
+export function magick(args, input) {
   mkdirSync(TMP, { recursive: true });
   return new Promise((resolve, reject) => {
     const p = spawn("magick", args, { env: { PATH: process.env.PATH, MAGICK_TEMPORARY_PATH: TMP }, stdio: ["pipe", "pipe", "pipe"] });
@@ -34,11 +34,15 @@ function magick(args, input) {
 }
 
 /** Width, height and the top-left pixel's colour ("#rrggbb"). */
-async function inspect(buf, fmt) {
+export async function inspect(buf, fmt) {
   const s = (await magick([`${fmt}:-[0]`, "-format", "%w %h %[hex:p{0,0}]", "info:"], buf)).toString().trim();
   const [w, h, hex] = s.split(/\s+/);
   return { w: Number(w), h: Number(h), corner: `#${(hex || "FFFFFF").slice(0, 6)}` };
 }
+
+// Upright and at most MAX_SIDE a side: the picture editImage works on. libjpeg can decode a large JPEG straight at reduced size.
+export const FIT = ["-auto-orient", "-resize", `${MAX_SIDE}x${MAX_SIDE}>`];
+export const fitRead = (mime) => (mime === "image/jpeg" ? ["-define", `jpeg:size=${MAX_SIDE}x${MAX_SIDE}`] : []);
 
 /** Run the args on the picture; the result is always PNG. */
 const pass = (buf, fmt, args, read = []) => magick([...read, `${fmt}:-[0]`, ...args, "-strip", "png:-"], buf);
@@ -55,9 +59,7 @@ export async function editImage(file, steps) {
   const buf = Buffer.from(m[2], "base64");
   const mime = sniffImage(buf);
   if (!mime) throw new Error("only PNG, JPEG, GIF and WebP pictures can be edited");
-  // Upright and at most MAX_SIDE a side; libjpeg can decode a large JPEG straight at reduced size.
-  const fit = `${MAX_SIDE}x${MAX_SIDE}>`;
-  let cur = await pass(buf, FORMAT[mime], ["-auto-orient", "-resize", fit], mime === "image/jpeg" ? ["-define", `jpeg:size=${MAX_SIDE}x${MAX_SIDE}`] : []);
+  let cur = await pass(buf, FORMAT[mime], FIT, fitRead(mime));
   let size = await inspect(cur, "png");
   const before = { w: size.w, h: size.h }; // the scale on the canvas is kept relative to this
   let args = [];

@@ -15,7 +15,7 @@ function naturalSize(dataURL) {
 
 export async function image(api, { file, x, y, width = 400, id, frame }) {
   const scene = new Scene(api);
-  if (id && scene.byId.has(id)) throw new Error(`id ${id} is already used`);
+  if (id && scene.get(id)) throw new Error(`id ${id} is already used`);
   const { w, h } = await naturalSize(file.dataURL);
   // EXCALIDRAW-INTERNAL: BinaryFileData fields and image skeletons; status "saved" so it isn't shown as loading.
   api.addFiles([file]);

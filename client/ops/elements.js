@@ -2,10 +2,11 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { arrowBetween } from "./geometry.js";
 import { bbox } from "./scene.js";
+import { fontId } from "./text.js";
 
 export function style(s) {
   const o = {};
-  for (const k of ["strokeColor", "backgroundColor", "fillStyle", "strokeStyle"]) if (s[k] !== undefined) o[k] = s[k];
+  for (const k of ["strokeColor", "backgroundColor", "fillStyle", "strokeStyle", "strokeWidth", "roughness", "opacity"]) if (s[k] !== undefined) o[k] = s[k];
   if (s.backgroundColor && s.backgroundColor !== "transparent" && !s.fillStyle) o.fillStyle = "solid";
   return o;
 }
@@ -13,16 +14,25 @@ export function style(s) {
 export function extra(s) {
   const o = {};
   if (s.link) o.link = s.link;
+  if (s.locked) o.locked = true;
   o.customData = { by: "claude", ...(s.source ? { source: s.source } : {}) };
   return o;
 }
+
+const font = (s) => (s.fontFamily ? { fontFamily: fontId(s.fontFamily) } : {});
+/** A label skeleton: its own text colour (Excalidraw defaults it to the shape's stroke), font and alignment. */
+const labelOf = (s, size) => ({
+  text: s.label, fontSize: s.fontSize ?? size, ...font(s),
+  ...(s.textAlign ? { textAlign: s.textAlign } : {}), ...(s.verticalAlign ? { verticalAlign: s.verticalAlign } : {}),
+  ...(s.textColor ? { strokeColor: s.textColor } : {}),
+});
 
 /** Convert one shape/text/frame skeleton; returns the created elements (container + bound text). */
 export function convertOne(s) {
   const base = { id: s.id, x: s.x ?? 0, y: s.y ?? 0, ...style(s), ...extra(s) };
   let sk;
   if (s.type === "text") {
-    sk = { ...base, type: "text", text: s.text ?? s.label ?? "", fontSize: s.fontSize ?? 16, textAlign: s.textAlign };
+    sk = { ...base, type: "text", text: s.text ?? s.label ?? "", fontSize: s.fontSize ?? 16, textAlign: s.textAlign, ...font(s), ...(s.textColor ? { strokeColor: s.textColor } : {}) };
   } else if (s.type === "frame") {
     // EXCALIDRAW-INTERNAL: frames from skeletons; check whether convert still ignores width/height.
     // A frame is converted from a rectangle of the same box, then retyped; the 0.18.1
@@ -32,7 +42,7 @@ export function convertOne(s) {
   } else {
     if (s.width == null || s.height == null) throw new Error(`${s.id}: ${s.type} needs width and height`);
     sk = { ...base, type: s.type, width: s.width, height: s.height, roundness: s.type === "rectangle" ? { type: 3 } : null };
-    if (s.label) sk.label = { text: s.label, fontSize: s.fontSize ?? 16, textAlign: s.textAlign };
+    if (s.label) sk.label = labelOf(s, 16);
   }
   return convertToExcalidrawElements([sk], { regenerateIds: false });
 }
@@ -55,7 +65,7 @@ export function addArrow(scene, s) {
   else if (s.points && s.x != null && s.y != null) geom = { x: s.x, y: s.y, points: s.points };
   else throw new Error(`${s.id}: an ${s.type} needs start and end ids, or x, y and points`);
   const sk = { ...geom, id: s.id, type: s.type, ...style(s), ...extra(s), endArrowhead: s.type === "arrow" ? "arrow" : null };
-  if (s.label) sk.label = { text: s.label, fontSize: s.fontSize ?? 14 };
+  if (s.label) sk.label = labelOf(s, 14);
   const els = convertToExcalidrawElements([sk], { regenerateIds: false });
   for (const el of els) scene.put(el);
   const arrow = scene.byId.get(s.id);

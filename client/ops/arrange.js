@@ -1,6 +1,6 @@
 // Ops that tidy elements: rows, columns, grids, alignment, groups.
 import { update } from "./edit.js";
-import { Scene, bbox, randomId } from "./scene.js";
+import { Scene, bbox, live, randomId } from "./scene.js";
 
 export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
   const scene = new Scene(api);
@@ -35,15 +35,39 @@ export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
   return update(api, { changes });
 }
 
-export function group(api, { ids, ungroup }) {
+export function group(api, { ids, groups, ungroup, addTo }) {
   const scene = new Scene(api);
-  const els = ids.map((id) => scene.get(id)).filter(Boolean);
-  const gid = randomId();
-  for (const el of els) {
-    const groupIds = ungroup ? (el.groupIds || []).slice(0, -1) : [...(el.groupIds || []), gid];
-    scene.update(el.id, { groupIds });
-    const t = scene.boundText(el);
-    if (t) scene.update(t.id, { groupIds });
+  if (addTo) return joinGroup(scene, ids || [], addTo);
+  const sets = groups?.length ? groups : [ids || []];
+  const made = [];
+  let count = 0;
+  for (const set of sets) {
+    const els = set.map((id) => scene.get(id)).filter(Boolean);
+    const gid = randomId();
+    for (const el of els) {
+      const groupIds = ungroup ? (el.groupIds || []).slice(0, -1) : [...(el.groupIds || []), gid];
+      scene.update(el.id, { groupIds });
+      const t = scene.boundText(el);
+      if (t) scene.update(t.id, { groupIds });
+    }
+    count += els.length;
+    if (!ungroup && els.length) made.push(`${gid} (${els.length})`);
   }
-  return { message: ungroup ? `Ungrouped ${els.length}.` : `Grouped ${els.length} as ${gid}.`, elements: scene.commit() };
+  return { message: ungroup ? `Ungrouped ${count}.` : `Made ${made.length} group${made.length === 1 ? "" : "s"}: ${made.join(", ")}.`, elements: scene.commit() };
+}
+
+/** Add elements to the outermost group of addTo (an element id or a group id), without a new wrapping group. */
+function joinGroup(scene, ids, addTo) {
+  const target = scene.get(addTo);
+  const gid = target ? target.groupIds?.at(-1) : live(scene.all).some((e) => e.groupIds?.includes(addTo)) ? addTo : null;
+  if (!gid) throw new Error(target ? `${addTo} isn't in a group; group them with ids instead` : `${addTo} is neither an element nor a group`);
+  const holder = target || live(scene.all).find((e) => e.groupIds?.includes(addTo));
+  const outer = holder.groupIds.slice(holder.groupIds.indexOf(gid)); // that group and any it sits in
+  let n = 0;
+  for (const el of ids.map((id) => scene.get(id)).filter(Boolean)) {
+    const keep = (el.groupIds || []).filter((g) => !outer.includes(g));
+    for (const id of [el.id, scene.boundText(el)?.id].filter(Boolean)) scene.update(id, { groupIds: [...keep, ...outer] });
+    n++;
+  }
+  return { message: `Added ${n} to group ${gid}.`, elements: scene.commit() };
 }

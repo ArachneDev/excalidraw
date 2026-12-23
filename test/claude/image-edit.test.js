@@ -72,3 +72,9 @@ test("edit: a big picture is edited at most 3000 px wide, so its scale stays rig
   const r = await editImage(big, [{ op: "invert" }]);
   assert.deepEqual([r.before, r.after], [{ w: 3000, h: 750 }, { w: 3000, h: 750 }]);
 });
+
+test("edit: crop in pixels", opts, async () => {
+  const r = await edit([{ op: "crop", unit: "px", x: 50, y: 25, width: 100, height: 50 }]);
+  assert.deepEqual(r.after, { w: 100, h: 50 });
+  assert.deepEqual(rgba(r, 0, 0), [255, 0, 0, 255], "exactly the red box");
+});

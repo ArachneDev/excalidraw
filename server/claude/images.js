@@ -3,14 +3,13 @@
 // 8 MB. No SVG: it can carry scripts. Returns an Excalidraw file record, or, for a web
 // page, the pictures found on it (page-images.js) so Claude can pick one.
 import { readFileSync, statSync } from "node:fs";
-import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { insideFolder } from "./guard.js";
 import { findImages } from "./page-images.js";
+import { fetchPublic, MAX_IMAGE_BYTES } from "./public-fetch.js";
 
-export const MAX_IMAGE_BYTES = 8 << 20;
+export { MAX_IMAGE_BYTES };
 
 const SIGNATURES = [
   ["image/png", (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47],
@@ -22,53 +21,6 @@ const SIGNATURES = [
 /** The MIME type from the first bytes, or null if it isn't a supported picture. */
 export function sniffImage(buf) {
   return SIGNATURES.find(([, test]) => test(buf))?.[0] ?? null;
-}
-
-// Addresses a fetch must never reach: this host, the LAN, link-local, metadata services.
-const PRIVATE = new BlockList();
-for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3]]) PRIVATE.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) PRIVATE.addSubnet(net, bits, "ipv6");
-
-/** The IPv4 address inside an IPv4-mapped IPv6 address (::ffff:1.2.3.4 or ::ffff:102:304). */
-function mappedV4(addr) {
-  const dotted = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  if (dotted) return dotted[1];
-  const hex = addr.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-  if (!hex) return null;
-  const [hi, lo] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
-  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
-}
-
-export async function assertPublicHost(hostname) {
-  const host = hostname.replace(/^\[|\]$/g, "");
-  const addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
-  for (const a of addrs) {
-    const v4 = mappedV4(a.address);
-    const [addr, type] = v4 ? [v4, "ipv4"] : [a.address, a.family === 6 ? "ipv6" : "ipv4"];
-    if (PRIVATE.check(addr, type)) throw new Error(`${hostname} is a private address; only public https sites are allowed.`);
-  }
-}
-
-/** GET an https URL on a public address, following and re-checking redirects; at most 8 MB. */
-export async function fetchPublic(url, accept = "image/png,image/jpeg,image/gif,image/webp,text/html;q=0.8") {
-  let target = new URL(url);
-  for (let hop = 0; hop < 4; hop++) {
-    if (target.protocol !== "https:") throw new Error("Only https:// image URLs are allowed.");
-    await assertPublicHost(target.hostname);
-    const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { accept, "user-agent": "excalidraw-claude/1.1 (self-hosted whiteboard)" } });
-    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) { target = new URL(res.headers.get("location"), target); continue; }
-    if (!res.ok) throw new Error(`${target.host} answered HTTP ${res.status}.`);
-    if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("It is larger than 8 MB.");
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > MAX_IMAGE_BYTES) throw new Error("It is larger than 8 MB.");
-      chunks.push(chunk);
-    }
-    return { buf: Buffer.concat(chunks), type: res.headers.get("content-type") || "", url: target.href };
-  }
-  throw new Error("Too many redirects.");
 }
 
 function readProjectImage(root, rel) {

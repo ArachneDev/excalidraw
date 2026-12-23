@@ -54,7 +54,11 @@ export function update(api, { changes }) {
     if (c.source) f.customData = { ...(el.customData || {}), source: c.source };
     const dx = c.x != null ? c.x - el.x : 0, dy = c.y != null ? c.y - el.y : 0;
     if (dx || dy) { f.x = el.x + dx; f.y = el.y + dy; }
+    // A label still in the shape's colour follows it; compare before the shape changes.
+    const label = c.strokeColor && !c.textColor ? scene.boundText(el) : null;
+    const inherits = label?.strokeColor === el.strokeColor;
     if (Object.keys(f).length) scene.update(el.id, f);
+    if (inherits) scene.update(label.id, { strokeColor: c.strokeColor });
     if (dx || dy || c.width || c.height) {
       moved.add(el.id);
       const t = scene.boundText(el);

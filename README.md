@@ -63,7 +63,7 @@ The app reads them from `/run/secrets/app.json` only, never from the environment
 
 ## Claude chat connector (`/mcp`)
 
-Claude chat (claude.ai, the mobile app, and Claude Code cloud sessions signed in with the same account) can draw on the canvases through a custom connector. `/mcp` is an MCP server over Streamable HTTP. It offers `list_canvases`, `create_canvas` and the sidebar agent's drawing, picture, file (`export_canvas`, `import_scene`) and library tools; each tool takes the canvas id or name. Project notes, lookups and plugins are not offered.
+Claude chat (claude.ai, the mobile app, and Claude Code cloud sessions signed in with the same account) can draw on the canvases through a custom connector. `/mcp` is an MCP server over Streamable HTTP. It offers `list_canvases`, `create_canvas` and the sidebar agent's drawing, picture, file (`export_canvas`, `import_scene`) and library tools; each tool takes the canvas id or name. Project notes, lookups and plugins are not offered. claude.ai keeps a chat's tool list from when the chat started, so after an update start a new chat to get new tools and options.
 
 - **Login.** Anthropic's servers make the calls, so Cloudflare Access can't log them in. `/mcp` skips the Access check and needs `Authorization: Bearer <MCP_TOKEN>` instead (checked in constant time; failures are logged without the header).
 - **Drawing needs an open tab.** With no tab on that canvas, the tool tells Claude to ask you to open the canvas link. Reading the canvas works without a tab.

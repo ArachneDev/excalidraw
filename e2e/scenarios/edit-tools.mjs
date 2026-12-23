@@ -21,6 +21,17 @@ export default async function ({ op, stored, check, OUT, path, page, wait }) {
   check("update: label left aligned", lab.textAlign === "left" && Math.round(lab.x - re.x) === 5, `${lab.textAlign} ${lab.x - re.x}`);
   check("update: font, lock, width, roughness", lab.fontFamily === 8 && re.locked === true && re.strokeWidth === 4 && re.roughness === 0);
 
+  // update strokeColor: a label follows the border unless it has its own textColor.
+  await op("add", { elements: [
+    { id: "rc1", type: "rectangle", x: 7000, y: 0, width: 160, height: 60, label: "Follows", strokeColor: "#1e1e1e" },
+    { id: "rc2", type: "rectangle", x: 7200, y: 0, width: 160, height: 60, label: "Own", textColor: "#e03131" },
+  ] });
+  await op("update", { changes: [{ id: "rc1", strokeColor: "#2f9e44" }, { id: "rc2", strokeColor: "#1971c2" }] });
+  check("recolour: inheriting label follows the stroke", labelOf("rc1")?.strokeColor === "#2f9e44", labelOf("rc1")?.strokeColor);
+  check("recolour: own textColor kept on stroke change", byId().get("rc2")?.strokeColor === "#1971c2" && labelOf("rc2")?.strokeColor === "#e03131", labelOf("rc2")?.strokeColor);
+  await op("update", { changes: [{ id: "rc1", strokeColor: "#f08c00", textColor: "#000000" }] });
+  check("recolour: textColor wins over stroke", byId().get("rc1")?.strokeColor === "#f08c00" && labelOf("rc1")?.strokeColor === "#000000", labelOf("rc1")?.strokeColor);
+
   // add: call order is layer order; a line after a box is above it.
   r = await op("add", { elements: [
     { id: "zf", type: "frame", x: 3000, y: 200, width: 400, height: 300, name: "Layers" },

@@ -3,6 +3,11 @@
 import { newElementWith, CaptureUpdateAction } from "@excalidraw/excalidraw";
 
 export const live = (els) => els.filter((e) => !e.isDeleted);
+/** Live elements, without label text whose shape is deleted (Excalidraw doesn't draw it). */
+export function visible(els) {
+  const byId = new Map(els.map((e) => [e.id, e]));
+  return els.filter((e) => !e.isDeleted && !(e.containerId && byId.get(e.containerId)?.isDeleted !== false));
+}
 export const randomId = () => Math.random().toString(36).slice(2, 12);
 
 export function bbox(el) {
@@ -23,7 +28,11 @@ export class Scene {
   }
   get(id) { const e = this.byId.get(id); return e && !e.isDeleted ? e : null; }
   put(el) {
-    if (this.byId.has(el.id)) this.all[this.all.findIndex((e) => e.id === el.id)] = el;
+    const old = this.byId.get(el.id);
+    // A new element reusing a deleted one's id must outrank the tombstone, or every
+    // other copy of the scene (the server, other tabs) keeps it deleted.
+    if (old && old !== el && el.version <= old.version) el = { ...el, version: old.version + 1 };
+    if (old) this.all[this.all.findIndex((e) => e.id === el.id)] = el;
     else this.all.push(el);
     this.byId.set(el.id, el);
     this.touched.add(el.id);

@@ -28,7 +28,7 @@ test("mcp: lists the canvas tools, each with a canvas argument; creates and list
   const c = await client();
   const { tools } = await c.listTools();
   const names = tools.map((x) => x.name);
-  for (const n of ["list_canvases", "create_canvas", "get_scene", "add_elements", "add_image", "find_images", "edit_image", "library_list"]) assert.ok(names.includes(n), n);
+  for (const n of ["list_canvases", "create_canvas", "get_scene", "add_elements", "add_image", "find_images", "edit_image", "get_image", "export_canvas", "import_scene", "library_list", "library_add"]) assert.ok(names.includes(n), n);
   for (const n of ["research", "update_agent_notes"]) assert.ok(!names.includes(n), `${n} is left out`);
   for (const x of tools.filter((x) => !["list_canvases", "create_canvas"].includes(x.name))) assert.ok(x.inputSchema.properties.canvas, `${x.name} takes canvas`);
 

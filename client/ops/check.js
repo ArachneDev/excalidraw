@@ -1,7 +1,7 @@
 // Ops that look at the result: layout problems and screenshots.
-import { exportToBlob, getVisibleSceneBounds } from "@excalidraw/excalidraw";
+import { exportToBlob, exportToCanvas, exportToSvg, getCommonBounds, getVisibleSceneBounds } from "@excalidraw/excalidraw";
 import { layout } from "./diagram.js";
-import { bbox } from "./scene.js";
+import { bbox, visible } from "./scene.js";
 
 /** Shapes that overlap each other (checkScene covers text, frames and arrows, not this). */
 export function overlaps(elements, limit = 15) {
@@ -21,7 +21,7 @@ export function overlaps(elements, limit = 15) {
 
 export async function check(api, { frameId, ids }) {
   const { checkScene } = await layout();
-  let els = api.getSceneElements().slice();
+  let els = visible(api.getSceneElementsIncludingDeleted());
   const res = checkScene(els, { frameId, elementIds: ids, maxIssues: 30 });
   if (frameId) els = els.filter((e) => e.frameId === frameId);
   if (ids?.length) els = els.filter((e) => ids.includes(e.id));
@@ -29,26 +29,57 @@ export async function check(api, { frameId, ids }) {
   return { issues: [...issues, ...overlaps(els)] };
 }
 
-// EXCALIDRAW-INTERNAL: exportToBlob is renamed exportScene after 0.18.1 (upstream #12347).
+// EXCALIDRAW-INTERNAL: exportToBlob/exportToCanvas are renamed exportScene after 0.18.1 (upstream #12347);
+// the crop assumes exportToCanvas draws getCommonBounds of the elements from its top-left with exportPadding 0.
 export async function screenshot(api, { region, frameId }) {
-  const appState = api.getAppState();
-  let els = api.getSceneElements();
-  let r = region;
-  let exportingFrame = null;
+  const appState = { ...api.getAppState(), exportBackground: true };
+  let els = visible(api.getSceneElementsIncludingDeleted());
+  const files = api.getFiles();
   if (frameId) {
-    exportingFrame = els.find((e) => e.id === frameId && e.type === "frame") || null;
+    const exportingFrame = els.find((e) => e.id === frameId && e.type === "frame");
     if (!exportingFrame) throw new Error(`frame ${frameId} not found`);
-    r = bbox(exportingFrame);
+    const blob = await exportToBlob({ elements: els, appState, files, mimeType: "image/png", maxWidthOrHeight: 1600, exportingFrame });
+    return { base64: await toBase64(blob), region: bbox(exportingFrame) };
   }
+  let r = region;
   if (!r) {
-    const [x1, y1, x2, y2] = getVisibleSceneBounds(appState);
+    const [x1, y1, x2, y2] = getVisibleSceneBounds(api.getAppState());
     r = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   }
-  if (!exportingFrame) els = els.filter((e) => { const b = bbox(e); return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; });
+  const touches = (e) => { const b = bbox(e); return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; };
+  const inside = new Set(els.filter(touches).map((e) => e.id));
+  // A box cut by the edge keeps its label, even where the label itself lies outside.
+  els = els.filter((e) => inside.has(e.id) || (e.containerId && inside.has(e.containerId)));
   if (!els.length) throw new Error("Nothing to show in that region.");
-  const blob = await exportToBlob({ elements: els, appState: { ...appState, exportBackground: true }, files: api.getFiles(), mimeType: "image/png", maxWidthOrHeight: 1600, exportingFrame });
+  // Draw what touches the region, then cut out the region itself, so a long text or a
+  // big frame that only crosses it doesn't shrink everything else.
+  const [minX, minY, maxX, maxY] = getCommonBounds(els);
+  const longest = Math.max(maxX - minX, maxY - minY);
+  const full = await exportToCanvas({ elements: els, appState: { ...appState, exportScale: 1 }, files, exportPadding: 0, maxWidthOrHeight: Math.min(longest, 8000) });
+  const scale = full.width / (maxX - minX || 1);
+  const x1 = Math.max(r.x, minX), y1 = Math.max(r.y, minY), x2 = Math.min(r.x + r.w, maxX), y2 = Math.min(r.y + r.h, maxY);
+  const shown = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  const out = Math.min(1, 1600 / Math.max(shown.w * scale, shown.h * scale, 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(shown.w * scale * out));
+  canvas.height = Math.max(1, Math.round(shown.h * scale * out));
+  canvas.getContext("2d").drawImage(full, (x1 - minX) * scale, (y1 - minY) * scale, shown.w * scale, shown.h * scale, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+  return { base64: await toBase64(blob), region: shown };
+}
+
+async function toBase64(blob) {
   const buf = new Uint8Array(await blob.arrayBuffer());
   let bin = "";
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return { base64: btoa(bin), region: r };
+  return btoa(bin);
+}
+
+/** The given elements (or a frame) as SVG text, fonts left out to keep it small. */
+export async function exportSvg(api, { ids, frame }) {
+  const want = new Set(ids);
+  const els = visible(api.getSceneElementsIncludingDeleted());
+  const exportingFrame = frame ? els.find((e) => e.id === frame && e.type === "frame") || null : null;
+  const svg = await exportToSvg({ elements: els.filter((e) => want.has(e.id)), appState: { ...api.getAppState(), exportBackground: true }, files: api.getFiles(), exportingFrame, skipInliningFonts: true });
+  return { svg: svg.outerHTML };
 }

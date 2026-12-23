@@ -21,9 +21,12 @@ export function unionBounds(list) {
 }
 
 const r = (n) => Math.round(n);
+// Excalidraw font ids by the names the tools use (client/ops/text.js FONTS); others print as ids.
+const FONT_NAMES = { 5: "hand", 6: "sans", 8: "code" };
 
+/** Elements Excalidraw draws: not deleted, and no label text left from a deleted shape. */
 export function live(map) {
-  return [...map.values()].filter((e) => !e.isDeleted);
+  return [...map.values()].filter((e) => !e.isDeleted && !(e.containerId && map.get(e.containerId)?.isDeleted !== false));
 }
 
 function labelOf(el, byId) {
@@ -33,34 +36,65 @@ function labelOf(el, byId) {
   return t && !t.isDeleted ? t.text : el.name || "";
 }
 
-/** One line per element; bound text is folded into its container's line. */
-export function describe(elements, { detail = "normal", origin = null } = {}) {
-  const byId = new Map(elements.map((e) => [e.id, e]));
+/** Why an element can't be seen on the canvas, or "" when it can. */
+export function invisibleReason(el, label = "") {
+  if (el.opacity === 0) return "opacity 0";
+  if (el.type === "text") return el.text?.trim() ? "" : "empty text";
+  if (["arrow", "line", "freedraw"].includes(el.type)) return el.strokeColor === "transparent" ? "transparent line" : "";
+  if (el.type === "frame" || el.type === "image" || label) return "";
+  if ((el.width || 0) < 1 || (el.height || 0) < 1) return "no size";
+  if ((el.strokeColor === "transparent" || el.strokeWidth === 0) && el.backgroundColor === "transparent") return "transparent, no label";
+  return "";
+}
+
+const when = (t) => (typeof t === "number" ? new Date(t).toISOString().slice(0, 16).replace("T", " ") + "Z" : "?");
+
+/**
+ * One line per element; bound text is folded into its container's line (looked up in
+ * `all`, the whole scene, so a label outside a region still shows). detail: ids (id,
+ * type, link), normal (labels cut at 200 characters), text (full labels), full (full
+ * labels, style, data and the last change).
+ */
+export function describe(elements, { detail = "normal", origin = null, all = null } = {}) {
+  const byId = all || new Map(elements.map((e) => [e.id, e]));
+  const listed = new Set(elements.map((e) => e.id));
   const lines = [];
   for (const el of elements) {
-    if (el.type === "text" && el.containerId && byId.has(el.containerId)) continue;
+    if (el.type === "text" && el.containerId && listed.has(el.containerId)) continue;
+    if (detail === "ids") { lines.push(`${el.id} ${el.type}${el.link ? `  link=${el.link}` : ""}`); continue; }
     const b = bounds(el);
     const ox = origin ? origin.x : 0, oy = origin ? origin.y : 0;
     const parts = [`${el.id} ${el.type}`, `@${r(b.x - ox)},${r(b.y - oy)} ${r(b.w)}x${r(b.h)}`];
     let label = labelOf(el, byId);
     const tags = [];
+    const shown = new Set();
     for (const m of MANIFESTS) {
       const d = m.describe?.(el);
-      if (d?.label !== undefined) label = d.label;
+      if (d?.label !== undefined) { label = d.label; shown.add(m.id); }
       if (d?.tag) tags.push(`[${d.tag}]`);
     }
-    if (label) parts.push(JSON.stringify(label.length > 200 && detail !== "full" ? label.slice(0, 200) + "…" : label));
+    if (label) parts.push(JSON.stringify(label.length > 200 && detail === "normal" ? label.slice(0, 200) + "…" : label));
     parts.push(...tags);
+    if (el.locked) parts.push("[locked]");
+    const hidden = invisibleReason(el, label);
+    if (hidden) parts.push(`[invisible: ${hidden}]`);
     if (el.frameId) parts.push(`frame=${el.frameId}`);
     if (el.groupIds?.length) parts.push(`groups=${el.groupIds.join(",")}`);
     if (el.type === "arrow") {
       if (el.startBinding?.elementId) parts.push(`from=${el.startBinding.elementId}`);
       if (el.endBinding?.elementId) parts.push(`to=${el.endBinding.elementId}`);
     }
+    if (el.link && detail !== "full") parts.push(`link=${el.link}`);
     if (detail === "full") {
-      parts.push(`stroke=${el.strokeColor} bg=${el.backgroundColor}`);
+      const t = el.type === "text" ? el : byId.get((el.boundElements || []).find((x) => x.type === "text")?.id);
+      parts.push(`stroke=${el.strokeColor} bg=${el.backgroundColor} width=${el.strokeWidth} line=${el.strokeStyle} rough=${el.roughness}`);
+      if (t) parts.push(`text=${t.strokeColor} font=${FONT_NAMES[t.fontFamily] || t.fontFamily} size=${t.fontSize} align=${t.textAlign}${t.containerId ? `/${t.verticalAlign}` : ""}`);
+      if (el.opacity != null && el.opacity !== 100) parts.push(`opacity=${el.opacity}`);
       if (el.link) parts.push(`link=${el.link}`);
-      if (el.customData) parts.push(`data=${JSON.stringify(el.customData)}`);
+      // A plugin's data that is already shown as the label (collapsed text) isn't repeated.
+      const data = el.customData && Object.fromEntries(Object.entries(el.customData).filter(([k]) => !shown.has(k)));
+      if (data && Object.keys(data).length) parts.push(`data=${JSON.stringify(data)}`);
+      parts.push(`changed=${when(Math.max(el.updated || 0, t?.updated || 0) || undefined)}`);
     }
     lines.push(parts.join("  "));
   }
@@ -89,7 +123,7 @@ export function viewContext(map, { viewport, selection = [] }) {
   out.push(view ? `Viewport: x=${r(view.x)} y=${r(view.y)} w=${r(view.w)} h=${r(view.h)} (coordinates below are scene coordinates)` : "Viewport: unknown");
   out.push(selection.length ? `Selected: ${selection.join(", ")}` : "Selected: nothing");
   out.push(`In view (${inView.length}):`);
-  out.push(describe(inView) || "(empty)");
+  out.push(describe(inView, { all: map }) || "(empty)");
   if (offView.length) {
     out.push(`Off screen: ${offView.length} elements in ${clusters(offView).length} areas:`);
     for (const c of clusters(offView)) out.push(`  area @${r(c.b.x)},${r(c.b.y)} ${r(c.b.w)}x${r(c.b.h)}: ${c.count} elements${c.frames.length ? `, frames ${c.frames.join(", ")}` : ""}`);
@@ -126,4 +160,28 @@ export function findSpace(map, { w, h, near }, margin = 80) {
     if (!boxes.some((b) => intersects(b, pad))) return box;
   }
   return { x: anchor.x + anchor.w + margin, y: anchor.y, w, h };
+}
+
+/**
+ * Checks done on the server for check_layout: elements nobody can see, and labels that
+ * (nearly) fill their box. Limited to a frame or ids like the browser's checks.
+ */
+export function serverChecks(map, { frameId, ids } = {}) {
+  let els = live(map);
+  if (frameId) els = els.filter((e) => e.frameId === frameId || e.id === frameId);
+  if (ids?.length) { const want = new Set(ids); els = els.filter((e) => want.has(e.id)); }
+  const out = [];
+  for (const el of els) {
+    const label = labelOf(el, map);
+    const why = invisibleReason(el, label);
+    if (why) out.push(`warning invisible [${el.id}]: ${el.id} (${el.type}) can't be seen (${why}); delete it or give it a colour.`);
+    const t = el.type !== "text" && el.type !== "arrow" && map.get((el.boundElements || []).find((b) => b.type === "text")?.id);
+    if (t && !t.isDeleted && el.height > 0) {
+      const k = el.type === "ellipse" ? 1 / Math.SQRT2 : el.type === "diamond" ? 0.5 : 1;
+      const fill = (t.height + 10) / (el.height * k);
+      if (fill > 0.9) out.push(`warning tight [${el.id}]: the text fills ${Math.min(100, Math.round(fill * 100))}% of ${el.id}'s height; make the box taller or the text shorter.`);
+    }
+    if (out.length >= 20) break;
+  }
+  return out;
 }

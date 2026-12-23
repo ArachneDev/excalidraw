@@ -33,9 +33,11 @@ export const STEPS = {
   crop: {
     needsSize: true,
     args: (s, { w, h }) => {
-      const cw = px(s.width, w), ch = px(s.height, h);
+      // Percent of the picture, or pixels of the picture as edit_image reports its size.
+      const at = s.unit === "px" ? (v, max) => Math.round(clamp(v, 0, max, 0)) : (v, max) => px(clamp(v, 0, 100, 0), max);
+      const cw = at(s.width, w), ch = at(s.height, h);
       if (cw < 1 || ch < 1) throw new Error("crop leaves nothing");
-      return ["-crop", `${cw}x${ch}+${px(s.x, w)}+${px(s.y, h)}`, "+repage"];
+      return ["-crop", `${cw}x${ch}+${at(s.x, w)}+${at(s.y, h)}`, "+repage"];
     },
   },
   resize: { args: (s) => ["-resize", `${Math.round(clamp(s.width, 8, MAX_SIDE, 400))}x`] },

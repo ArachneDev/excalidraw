@@ -10,7 +10,7 @@ export function drawTools(ctx, run) {
   return [
     tool(
       "add_elements",
-      "Create elements: shapes with labels, text, frames, arrows between ids (start/end). Shapes need x, y, width, height. Elements appear on the canvas while you write them. Returns each element's final position and size.",
+      "Create elements: shapes with labels, text, frames, arrows between ids (start/end). Shapes need x, y, width, height. Later elements in the list are drawn on top (frames always at the bottom). Elements appear on the canvas while you write them. Returns each element's final position and size.",
       { elements: z.array(elementSchema).min(1).max(80) },
       async ({ elements }) => {
         await ctx.streamed.wait();
@@ -31,7 +31,7 @@ export function drawTools(ctx, run) {
           }
         }
         ctx.streamed.confirm([...already, ...created.map((c) => c.id)]);
-        const all = elements.map((e) => e.id);
+        const all = [...new Set([...elements.map((e) => e.id), ...created.map((c) => c.id)])];
         const placed = live(ctx.canvas().elements).filter((e) => all.includes(e.id)).map((e) => ({ id: e.id, type: e.type, ...bounds(e) }));
         ctx.pointAt(placed);
         return text(`Created ${all.length}:\n${summarize(placed)}`);
@@ -69,7 +69,7 @@ export function drawTools(ctx, run) {
     ),
     tool(
       "update_elements",
-      "Change existing elements: text or label, position, size, colors, frame, link. Moving a shape moves its label and re-routes arrows bound to it.",
+      "Change existing elements: text or label, position, size, colours (border, fill, text), line width and roughness, font, alignment, lock, layer order, a frame's title (name), frame, link. Moving a shape moves its label and re-routes arrows bound to it.",
       { changes: z.array(changeSchema).min(1).max(200) },
       async ({ changes }) => {
         const res = await run("update", { changes });
@@ -96,9 +96,10 @@ export function drawTools(ctx, run) {
     ),
     tool(
       "group",
-      "Group elements so they move together, or ungroup them.",
-      { ids: z.array(z.string()).min(1).max(200), ungroup: z.boolean().optional() },
+      "Group elements so they move together, or ungroup them. ids makes one group; groups makes several in one call (a list of id lists).",
+      { ids: z.array(z.string()).min(1).max(200).optional(), groups: z.array(z.array(z.string()).min(1).max(200)).min(1).max(100).optional(), ungroup: z.boolean().optional() },
       async (args) => {
+        if (!args.ids?.length === !args.groups?.length) return fail("Give either ids (one group) or groups (several).");
         const res = await run("group", args);
         return text(res.message);
       },

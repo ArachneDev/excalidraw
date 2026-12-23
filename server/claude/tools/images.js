@@ -4,15 +4,17 @@ import { z } from "zod";
 import { text, fail, summarize } from "./shared.js";
 import { loadImage } from "../images.js";
 import { describeCandidates } from "../page-images.js";
-import { editImage } from "../image-edit.js";
+import { editImage, imageForReading } from "../image-edit.js";
 import { searchImages, describeResults } from "../image-search.js";
 
 const pct = z.number().min(0).max(100);
+// Base64 characters an image result may use: claude.ai caps a tool result near 150k characters.
+const MAX_IMAGE_CHARS = 140_000;
 const hex = z.string().describe("#rrggbb");
 const stepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove_background"), color: z.string().optional().describe('#rrggbb, or "auto" (default) for the top-left corner'), fuzz: z.number().min(0).max(60).optional().describe("Colour tolerance in percent, default 12"), everywhere: z.boolean().optional().describe("Also inside the subject (holes in a logo); default only the area joined to the edges"), feather: z.number().min(0).max(3).optional().describe("Soften the cut edge, pixels; 1 is usually enough") }),
   z.object({ op: z.literal("trim") }).describe("Cut away empty or transparent edges"),
-  z.object({ op: z.literal("crop"), x: pct, y: pct, width: pct, height: pct }).describe("In percent of the picture"),
+  z.object({ op: z.literal("crop"), x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), height: z.number().positive(), unit: z.enum(["percent", "px"]).optional().describe("percent (default) of the picture, or px of the picture's pixel size (get_image or the last edit_image result gives it)") }),
   z.object({ op: z.literal("resize"), width: z.number().int().min(8).max(3000).describe("New width in pixels, at most 3000") }),
   z.object({ op: z.literal("rotate"), degrees: z.number().min(-360).max(360) }),
   z.object({ op: z.literal("flip"), direction: z.enum(["horizontal", "vertical"]) }),
@@ -79,6 +81,29 @@ export function imageTools(ctx, run) {
         return text(`Placed the picture:\n${summarize(res.created)}`);
       },
       { annotations: { destructiveHint: false, openWorldHint: true } },
+    ),
+    tool(
+      "get_image",
+      "Get a picture on the canvas at its own resolution (not as drawn on the canvas): its pixel size, type, file size and the image itself. A picture too large to send whole comes scaled down, and the result says so.",
+      { id: z.string().describe("The image element's id") },
+      async ({ id }) => {
+        const c = ctx.canvas();
+        const el = c.elements.get(id);
+        if (!el || el.isDeleted || el.type !== "image") return fail(`${id} isn't a picture on this canvas. Use get_scene to find image elements.`);
+        const src = c.files?.[el.fileId];
+        if (!src) return fail(`The picture data for ${id} isn't stored on the server yet; ask the owner to wait a moment and try again.`);
+        let res;
+        try {
+          res = await imageForReading(src, MAX_IMAGE_CHARS);
+        } catch (err) {
+          return fail(`Couldn't read ${id}: ${err.message}`);
+        }
+        const o = res.original;
+        const scaled = res.sent.w !== o.w || res.sent.h !== o.h || res.mimeType !== o.mimeType;
+        const note = `${id}: ${o.w}x${o.h} px ${o.mimeType}, ${Math.round(o.bytes / 1024)} KB${el.crop ? " (cropped on the canvas; this is the whole picture)" : ""}.${scaled ? ` Sent scaled down to ${res.sent.w}x${res.sent.h} ${res.mimeType} to fit the tool result.` : ""}`;
+        return { content: [{ type: "image", data: res.base64, mimeType: res.mimeType }, { type: "text", text: note }] };
+      },
+      { annotations: { readOnlyHint: true } },
     ),
     tool(
       "edit_image",

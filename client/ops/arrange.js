@@ -35,15 +35,22 @@ export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
   return update(api, { changes });
 }
 
-export function group(api, { ids, ungroup }) {
+export function group(api, { ids, groups, ungroup }) {
   const scene = new Scene(api);
-  const els = ids.map((id) => scene.get(id)).filter(Boolean);
-  const gid = randomId();
-  for (const el of els) {
-    const groupIds = ungroup ? (el.groupIds || []).slice(0, -1) : [...(el.groupIds || []), gid];
-    scene.update(el.id, { groupIds });
-    const t = scene.boundText(el);
-    if (t) scene.update(t.id, { groupIds });
+  const sets = groups?.length ? groups : [ids || []];
+  const made = [];
+  let count = 0;
+  for (const set of sets) {
+    const els = set.map((id) => scene.get(id)).filter(Boolean);
+    const gid = randomId();
+    for (const el of els) {
+      const groupIds = ungroup ? (el.groupIds || []).slice(0, -1) : [...(el.groupIds || []), gid];
+      scene.update(el.id, { groupIds });
+      const t = scene.boundText(el);
+      if (t) scene.update(t.id, { groupIds });
+    }
+    count += els.length;
+    if (!ungroup && els.length) made.push(`${gid} (${els.length})`);
   }
-  return { message: ungroup ? `Ungrouped ${els.length}.` : `Grouped ${els.length} as ${gid}.`, elements: scene.commit() };
+  return { message: ungroup ? `Ungrouped ${count}.` : `Made ${made.length} group${made.length === 1 ? "" : "s"}: ${made.join(", ")}.`, elements: scene.commit() };
 }

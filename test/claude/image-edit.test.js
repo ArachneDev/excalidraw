@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { editImage } from "../../server/claude/image-edit.js";
+import { editImage, imageForReading } from "../../server/claude/image-edit.js";
 import { boxPng, makePng } from "../support/png.js";
 
 const hasMagick = spawnSync("magick", ["-version"]).status === 0;
@@ -71,4 +71,19 @@ test("edit: a big picture is edited at most 3000 px wide, so its scale stays rig
   const big = file(makePng(4000, 1000, (x) => (x < 2000 ? [255, 255, 255] : [0, 0, 0])));
   const r = await editImage(big, [{ op: "invert" }]);
   assert.deepEqual([r.before, r.after], [{ w: 3000, h: 750 }, { w: 3000, h: 750 }]);
+});
+
+test("edit: crop in pixels", opts, async () => {
+  const r = await edit([{ op: "crop", unit: "px", x: 50, y: 25, width: 100, height: 50 }]);
+  assert.deepEqual(r.after, { w: 100, h: 50 });
+  assert.deepEqual(rgba(r, 0, 0), [255, 0, 0, 255], "exactly the red box");
+});
+
+test("read: the original when it fits, scaled down when it doesn't", opts, async () => {
+  const small = await imageForReading(box(), 140_000);
+  assert.deepEqual([small.original.w, small.original.h, small.sent.w, small.mimeType], [200, 100, 200, "image/png"]);
+  const limit = small.base64.length - 1;
+  const less = await imageForReading(box(), limit);
+  assert.ok(less.base64.length <= limit && less.base64 !== small.base64, JSON.stringify([less.sent, less.mimeType]));
+  assert.deepEqual([less.original.w, less.original.h], [200, 100]);
 });

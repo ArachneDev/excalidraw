@@ -7,7 +7,7 @@ const links = z.array(z.object({ url: z.string().max(2000), label: z.string().ma
 
 // Fields add_elements and update_elements share.
 const look = {
-  strokeColor: color.optional().describe("Border or line colour (a new shape's label takes it too, unless textColor is set)"),
+  strokeColor: color.optional().describe("Border or line colour; a shape's label follows it unless the label has its own textColor"),
   backgroundColor: color.optional(),
   textColor: color.optional().describe("Colour of the text or label, separate from the border"),
   strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),

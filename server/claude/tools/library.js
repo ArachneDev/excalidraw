@@ -2,7 +2,7 @@
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { text, fail, summarize } from "./shared.js";
-import { fetchPublic } from "../images.js";
+import { fetchPublic } from "../public-fetch.js";
 
 /** The .excalidrawlib URL in a link: the file itself, or a library site link with #addLibrary=… */
 export function libraryUrl(link) {

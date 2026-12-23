@@ -2,13 +2,12 @@
 // SVG, and import a .excalidraw scene as new elements.
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { text, fail, summarize } from "./shared.js";
+import { text, fail, summarize, MAX_RESULT_CHARS } from "./shared.js";
 import { live } from "../../canvas/scene.js";
 import { ordered } from "../../canvas/reconcile.js";
-import { fetchPublic, sniffImage } from "../images.js";
+import { sniffImage } from "../images.js";
+import { fetchPublic } from "../public-fetch.js";
 
-// claude.ai caps a tool result near 150k characters.
-const MAX_RESULT_CHARS = 140_000;
 const MAX_IMPORT_ELEMENTS = 2000;
 
 /** The elements to export: everything, a frame with its contents, or ids (with their labels). */
@@ -46,7 +45,7 @@ export function parseScene(raw) {
 }
 
 /** ctx and run: see index.js. */
-export function fileTools(ctx, run) {
+export function sceneFileTools(ctx, run) {
   return [
     tool(
       "export_canvas",

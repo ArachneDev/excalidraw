@@ -2,7 +2,8 @@
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { text } from "./shared.js";
-import { describe, live, bounds, findSpace, serverChecks } from "../../canvas/scene.js";
+import { describe, live, bounds, findSpace } from "../../canvas/scene.js";
+import { layoutChecks } from "../../canvas/checks.js";
 
 /** ctx and run: see index.js. */
 export function readTools(ctx, run) {
@@ -43,7 +44,7 @@ export function readTools(ctx, run) {
       { frameId: z.string().optional(), ids: z.array(z.string()).max(500).optional() },
       async (args) => {
         const res = await run("check", args, true);
-        const issues = [...res.issues, ...serverChecks(ctx.canvas().elements, args)];
+        const issues = [...res.issues, ...layoutChecks(ctx.canvas().elements, args)];
         return text(issues.length ? `${issues.length} issue(s):\n${issues.join("\n")}` : "No layout issues found.");
       },
       { annotations: { readOnlyHint: true } },

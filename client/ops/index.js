@@ -6,7 +6,8 @@
 import { add, update, del } from "./edit.js";
 import { arrange, group } from "./arrange.js";
 import { diagram, mermaid } from "./diagram.js";
-import { check, screenshot, exportSvg } from "./check.js";
+import { check, screenshot } from "./check.js";
+import { exportSvg } from "./export.js";
 import { placeholder, fill } from "./lookup.js";
 import { insertLibrary, addLibrary } from "./library.js";
 import { image, replaceImage } from "./image.js";

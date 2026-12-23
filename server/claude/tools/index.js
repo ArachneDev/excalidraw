@@ -9,7 +9,7 @@ import { drawTools } from "./draw.js";
 import { researchTools } from "./research.js";
 import { libraryTools } from "./library.js";
 import { imageTools } from "./images.js";
-import { fileTools } from "./files.js";
+import { sceneFileTools } from "./scene-files.js";
 import { pluginTools, PLUGIN_ACTIONS } from "./plugins.js";
 import { notesTools } from "./notes.js";
 
@@ -32,7 +32,7 @@ export const toolName = (n) => `mcp__${CANVAS_SERVER}__${n}`;
  */
 export function makeCanvasServer(ctx) {
   const run = (op, args, slow = false) => ctx.op(op, args, { slow });
-  const tools = [readTools, drawTools, imageTools, fileTools, researchTools, libraryTools, pluginTools, notesTools].flatMap((group) => group(ctx, run));
+  const tools = [readTools, drawTools, imageTools, sceneFileTools, researchTools, libraryTools, pluginTools, notesTools].flatMap((group) => group(ctx, run));
 
   // Errors thrown by a write become readable tool errors, so Claude can react. Every
   // failed call is also logged (message only, never the inputs) for debugging.

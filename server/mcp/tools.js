@@ -9,11 +9,11 @@ import { readTools } from "../claude/tools/read.js";
 import { drawTools } from "../claude/tools/draw.js";
 import { imageTools } from "../claude/tools/images.js";
 import { libraryTools } from "../claude/tools/library.js";
-import { fileTools } from "../claude/tools/files.js";
+import { sceneFileTools } from "../claude/tools/scene-files.js";
 import { fail, logFailure } from "../claude/tools/shared.js";
 import { canvasTools, canvasLink, resolveCanvas } from "./canvases.js";
 
-const GROUPS = [readTools, drawTools, imageTools, fileTools, libraryTools];
+const GROUPS = [readTools, drawTools, imageTools, sceneFileTools, libraryTools];
 const BURST_MS = 10 * 60_000; // a new snapshot and chat line after this long without a chat write
 
 const INSTRUCTIONS = `Tools for the owner's Excalidraw whiteboards at draw.doublew.nu.
@@ -22,6 +22,7 @@ const INSTRUCTIONS = `Tools for the owner's Excalidraw whiteboards at draw.doubl
 - Read before you add: get_scene for what is there, find_space for a free spot. Group a topic's work in one frame titled after it.
 - Style: short labels, one accent colour for what matters, about 80 px between connected shapes. Check your work with get_screenshot or check_layout.
 - Pictures: find_images searches free picture libraries; add_image takes a picture URL or a web page; get_image returns a placed picture at its own resolution. Credit CC BY / BY-SA pictures in a small text under them.
+- get_scene detail: ids (ids and links), text (full text), full (style and last change). group takes several groups at once, or addTo to join an existing group.
 - Later elements in one add_elements call are drawn on top; update_elements can change layer, lock, text colour, alignment, font, line width and roughness.
 - Files: export_canvas (.excalidraw or SVG, a frame at a time for big canvases), import_scene (.excalidraw JSON or URL), library_add (a .excalidrawlib link).`;
 

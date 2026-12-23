@@ -1,8 +1,7 @@
-// Fixes and tools from the first Claude chat (connector) feedback: reused ids, label
-// counts, layer order, label alignment and colour, link chips, frame names, groups,
-// screenshot crops, SVG export, import and library from a file.
+// Editing tools: reused ids, labels, layers, links, groups, screenshots, export/import,
+// dragging grouped cards.
 import { writeFileSync } from "node:fs";
-export default async function ({ op, stored, check, OUT, path }) {
+export default async function ({ op, stored, check, OUT, path, page, wait }) {
   const byId = () => new Map(stored().map((e) => [e.id, e]));
   const labelOf = (id) => stored().find((e) => e.containerId === id);
 
@@ -73,4 +72,21 @@ export default async function ({ op, stored, check, OUT, path }) {
   const els = stored().filter((e) => e.id === "zb" || e.containerId === "zb");
   r = await op("insertLibrary", { elements: els, x: 4000, y: 0, prefix: "imp" });
   check("import: copies with new ids", r.created?.length === 2 && byId().get("imp-1"), JSON.stringify(r.error || r.created));
+
+  // Dragging a card with the mouse moves its link chips: scroll to an empty area
+  // (at zoom 1 a wheel step scrolls by its delta), then drag the card by 200, 100.
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(5000, 2600);
+  await wait(300);
+  r = await op("add", { elements: [{ id: "drag", type: "rectangle", x: 5300, y: 3000, width: 160, height: 60, label: "Drag me", backgroundColor: "#e7f5ff", links: [{ url: "https://example.com/1" }, { url: "https://example.com/2" }] }] });
+  const d0 = byId();
+  await page.mouse.move(380, 430);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(380 + 20 * i, 430 + 10 * i);
+  await page.mouse.up();
+  await wait(1500); // the tab sends the change to the server
+  const d1 = byId();
+  const moved = (id) => [Math.round(d1.get(id).x - d0.get(id).x), Math.round(d1.get(id).y - d0.get(id).y)].join(",");
+  check("drag: the card moves", moved("drag") === "200,100", moved("drag"));
+  check("drag: its link chips move with it", moved("drag-link-1") === "200,100" && moved("drag-link-2") === "200,100", `${moved("drag-link-1")} ${moved("drag-link-2")}`);
 }

@@ -21,6 +21,7 @@ export function unionBounds(list) {
 }
 
 const r = (n) => Math.round(n);
+// EXCALIDRAW-INTERNAL: copies Excalidraw's font ids; re-check them on an upgrade.
 // Excalidraw font ids by the names the tools use (client/ops/text.js FONTS); others print as ids.
 const FONT_NAMES = { 5: "hand", 6: "sans", 8: "code" };
 
@@ -29,7 +30,8 @@ export function live(map) {
   return [...map.values()].filter((e) => !e.isDeleted && !(e.containerId && map.get(e.containerId)?.isDeleted !== false));
 }
 
-function labelOf(el, byId) {
+/** A text element's text, a shape's bound label, or a frame's name. */
+export function labelOf(el, byId) {
   if (el.type === "text") return el.text;
   const bound = (el.boundElements || []).find((b) => b.type === "text");
   const t = bound && byId.get(bound.id);
@@ -40,7 +42,9 @@ function labelOf(el, byId) {
 export function invisibleReason(el, label = "") {
   if (el.opacity === 0) return "opacity 0";
   if (el.type === "text") return el.text?.trim() ? "" : "empty text";
-  if (["arrow", "line", "freedraw"].includes(el.type)) return el.strokeColor === "transparent" ? "transparent line" : "";
+  if (el.type === "arrow") return el.strokeColor === "transparent" ? "transparent line" : "";
+  // A closed line with a fill shows without a stroke.
+  if (el.type === "line" || el.type === "freedraw") return el.strokeColor === "transparent" && el.backgroundColor === "transparent" ? "transparent line" : "";
   if (el.type === "frame" || el.type === "image" || label) return "";
   if ((el.width || 0) < 1 || (el.height || 0) < 1) return "no size";
   if ((el.strokeColor === "transparent" || el.strokeWidth === 0) && el.backgroundColor === "transparent") return "transparent, no label";
@@ -160,28 +164,4 @@ export function findSpace(map, { w, h, near }, margin = 80) {
     if (!boxes.some((b) => intersects(b, pad))) return box;
   }
   return { x: anchor.x + anchor.w + margin, y: anchor.y, w, h };
-}
-
-/**
- * Checks done on the server for check_layout: elements nobody can see, and labels that
- * (nearly) fill their box. Limited to a frame or ids like the browser's checks.
- */
-export function serverChecks(map, { frameId, ids } = {}) {
-  let els = live(map);
-  if (frameId) els = els.filter((e) => e.frameId === frameId || e.id === frameId);
-  if (ids?.length) { const want = new Set(ids); els = els.filter((e) => want.has(e.id)); }
-  const out = [];
-  for (const el of els) {
-    const label = labelOf(el, map);
-    const why = invisibleReason(el, label);
-    if (why) out.push(`warning invisible [${el.id}]: ${el.id} (${el.type}) can't be seen (${why}); delete it or give it a colour.`);
-    const t = el.type !== "text" && el.type !== "arrow" && map.get((el.boundElements || []).find((b) => b.type === "text")?.id);
-    if (t && !t.isDeleted && el.height > 0) {
-      const k = el.type === "ellipse" ? 1 / Math.SQRT2 : el.type === "diamond" ? 0.5 : 1;
-      const fill = (t.height + 10) / (el.height * k);
-      if (fill > 0.9) out.push(`warning tight [${el.id}]: the text fills ${Math.min(100, Math.round(fill * 100))}% of ${el.id}'s height; make the box taller or the text shorter.`);
-    }
-    if (out.length >= 20) break;
-  }
-  return out;
 }

@@ -17,10 +17,14 @@ features sit on top as plugins, so they don't conflict with upstream changes.
    |---|---|
    | `server/canvas/reconcile.js` | a port of `data/reconcile.ts` (the merge rule); diff it against the new file |
    | `client/ops/text.js` | font ids and how labels are sized inside ellipses and diamonds |
+   | `server/canvas/checks.js` | the bound-text inner box of ellipses and diamonds, as in `client/ops/text.js` |
+   | `server/canvas/scene.js` | font ids (`FONT_NAMES`) |
    | `client/ops/elements.js` | frames made from skeletons |
    | `client/ops/diagram.js` | output of `@excalidraw/cli`'s layout module, restored for this version |
-   | `client/ops/image.js` | image skeletons, `BinaryFileData` fields, image `status` |
-| `client/ops/check.js` | `exportToBlob` (renamed `exportScene` upstream, #12347) |
+   | `client/ops/image.js` | image skeletons, `BinaryFileData` fields, image `status`, the image `crop` field |
+   | `client/ops/check.js` | `exportToBlob`/`exportToCanvas` (renamed `exportScene` upstream, #12347); `exportToCanvas` draws `getCommonBounds` of the elements with `exportPadding` 0; `frameRendering.name` is turned off and a transparent marker rectangle pins the bounds |
+   | `client/ops/layers.js` | `updateScene` re-assigning fractional indices to reordered elements with `index: null` (`syncInvalidIndices`) |
+   | `client/ops/library.js` | `updateLibrary` taking a Blob (v1 and v2 library files); `BinaryFileData` for imported pictures |
    | `vite.config.js`, `server/http/static.js` | the esm.sh font fallback string and the path it requests |
    | `client/canvas/library.js` | `useHandleLibrary`'s `#addLibrary` / `#token` hash handling |
    | `client/plugin-host/PluginHost.jsx` | Excalidraw listening for paste on `document` |

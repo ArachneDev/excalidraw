@@ -8,10 +8,10 @@ import { createHash } from "node:crypto";
 import { sniffImage, MAX_IMAGE_BYTES } from "./images.js";
 import { STEPS, MAX_SIDE } from "./image-steps.js";
 
-const FORMAT = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp" };
+export const FORMAT = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/webp": "webp" };
 const TMP = "/tmp/magick"; // the platform's writable tmpfs
 
-function magick(args, input) {
+export function magick(args, input) {
   mkdirSync(TMP, { recursive: true });
   return new Promise((resolve, reject) => {
     const p = spawn("magick", args, { env: { PATH: process.env.PATH, MAGICK_TEMPORARY_PATH: TMP }, stdio: ["pipe", "pipe", "pipe"] });
@@ -34,11 +34,15 @@ function magick(args, input) {
 }
 
 /** Width, height and the top-left pixel's colour ("#rrggbb"). */
-async function inspect(buf, fmt) {
+export async function inspect(buf, fmt) {
   const s = (await magick([`${fmt}:-[0]`, "-format", "%w %h %[hex:p{0,0}]", "info:"], buf)).toString().trim();
   const [w, h, hex] = s.split(/\s+/);
   return { w: Number(w), h: Number(h), corner: `#${(hex || "FFFFFF").slice(0, 6)}` };
 }
+
+// Upright and at most MAX_SIDE a side: the picture editImage works on. libjpeg can decode a large JPEG straight at reduced size.
+export const FIT = ["-auto-orient", "-resize", `${MAX_SIDE}x${MAX_SIDE}>`];
+export const fitRead = (mime) => (mime === "image/jpeg" ? ["-define", `jpeg:size=${MAX_SIDE}x${MAX_SIDE}`] : []);
 
 /** Run the args on the picture; the result is always PNG. */
 const pass = (buf, fmt, args, read = []) => magick([...read, `${fmt}:-[0]`, ...args, "-strip", "png:-"], buf);
@@ -55,9 +59,7 @@ export async function editImage(file, steps) {
   const buf = Buffer.from(m[2], "base64");
   const mime = sniffImage(buf);
   if (!mime) throw new Error("only PNG, JPEG, GIF and WebP pictures can be edited");
-  // Upright and at most MAX_SIDE a side; libjpeg can decode a large JPEG straight at reduced size.
-  const fit = `${MAX_SIDE}x${MAX_SIDE}>`;
-  let cur = await pass(buf, FORMAT[mime], ["-auto-orient", "-resize", fit], mime === "image/jpeg" ? ["-define", `jpeg:size=${MAX_SIDE}x${MAX_SIDE}`] : []);
+  let cur = await pass(buf, FORMAT[mime], FIT, fitRead(mime));
   let size = await inspect(cur, "png");
   const before = { w: size.w, h: size.h }; // the scale on the canvas is kept relative to this
   let args = [];
@@ -79,31 +81,4 @@ export async function editImage(file, steps) {
   const now = Date.now();
   const id = createHash("sha256").update(out).digest("hex").slice(0, 40);
   return { file: { id, mimeType: "image/png", dataURL: `data:image/png;base64,${out.toString("base64")}`, created: now, lastRetrieved: now }, before, after: { w: after.w, h: after.h } };
-}
-
-/**
- * A stored picture for Claude to look at: the original when its base64 fits in maxChars,
- * otherwise a smaller PNG (or JPEG, for a photo that stays too large). Returns
- * { mimeType, base64, original: {w,h,bytes,mimeType}, sent: {w,h} }.
- */
-export async function imageForReading(file, maxChars) {
-  const m = /^data:([^;]+);base64,(.*)$/s.exec(file?.dataURL || "");
-  if (!m) throw new Error("that picture's data isn't readable");
-  const buf = Buffer.from(m[2], "base64");
-  const mime = sniffImage(buf);
-  if (!mime) throw new Error("only PNG, JPEG, GIF and WebP pictures can be read");
-  const size = await inspect(buf, FORMAT[mime]);
-  const original = { w: size.w, h: size.h, bytes: buf.length, mimeType: mime };
-  if (m[2].length <= maxChars) return { mimeType: mime, base64: m[2], original, sent: { w: size.w, h: size.h } };
-  for (let side = Math.min(2000, Math.max(size.w, size.h)); side >= 64; side = Math.floor(side * 0.7)) {
-    for (const [fmt, mimeType, extra] of [["png", "image/png", []], ["jpeg", "image/jpeg", ["-background", "white", "-flatten", "-quality", "85"]]]) {
-      const out = await magick([`${FORMAT[mime]}:-[0]`, "-auto-orient", "-resize", `${side}x${side}>`, ...extra, "-strip", `${fmt}:-`], buf);
-      const b64 = out.toString("base64");
-      if (b64.length <= maxChars) {
-        const got = await inspect(out, fmt);
-        return { mimeType, base64: b64, original, sent: { w: got.w, h: got.h } };
-      }
-    }
-  }
-  throw new Error("the picture is too large to send even scaled down");
 }

@@ -1,7 +1,7 @@
 // Searching for pictures, for find_images: Wikimedia Commons and Openverse, both free and
 // without keys (Google's image search API is closed to new users and ends in 2027). Each
 // result is a direct picture URL that add_image can load, with its size, creator and licence.
-import { fetchPublic } from "./images.js";
+import { fetchPublic } from "./public-fetch.js";
 
 const MAX = 20;
 

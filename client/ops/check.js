@@ -1,7 +1,7 @@
 // Ops that look at the result: layout problems and screenshots.
-import { exportToBlob, exportToCanvas, exportToSvg, getCommonBounds, getVisibleSceneBounds } from "@excalidraw/excalidraw";
+import { convertToExcalidrawElements, exportToBlob, exportToCanvas, getCommonBounds, getVisibleSceneBounds } from "@excalidraw/excalidraw";
 import { layout } from "./diagram.js";
-import { bbox, visible } from "./scene.js";
+import { bbox, randomId, visible } from "./scene.js";
 
 /** Shapes that overlap each other (checkScene covers text, frames and arrows, not this). */
 export function overlaps(elements, limit = 15) {
@@ -31,6 +31,7 @@ export async function check(api, { frameId, ids }) {
 
 // EXCALIDRAW-INTERNAL: exportToBlob/exportToCanvas are renamed exportScene after 0.18.1 (upstream #12347);
 // the crop assumes exportToCanvas draws getCommonBounds of the elements from its top-left with exportPadding 0.
+// It also adds frame names and bounds only root elements, so names are off and a marker pins the bounds.
 export async function screenshot(api, { region, frameId }) {
   const appState = { ...api.getAppState(), exportBackground: true };
   let els = visible(api.getSceneElementsIncludingDeleted());
@@ -55,7 +56,10 @@ export async function screenshot(api, { region, frameId }) {
   // big frame that only crosses it doesn't shrink everything else.
   const [minX, minY, maxX, maxY] = getCommonBounds(els);
   const longest = Math.max(maxX - minX, maxY - minY);
-  const full = await exportToCanvas({ elements: els, appState: { ...appState, exportScale: 1 }, files, exportPadding: 0, maxWidthOrHeight: Math.min(longest, 8000) });
+  // Only for this export, never in the scene: an invisible rectangle over exactly those bounds.
+  const marker = convertToExcalidrawElements([{ type: "rectangle", id: randomId(), x: minX, y: minY, width: maxX - minX || 1, height: maxY - minY || 1, opacity: 0, strokeColor: "transparent", backgroundColor: "transparent" }]);
+  const exportState = { ...appState, exportScale: 1, frameRendering: { ...appState.frameRendering, name: false } };
+  const full = await exportToCanvas({ elements: [...els, ...marker], appState: exportState, files, exportPadding: 0, maxWidthOrHeight: Math.min(longest, 8000) });
   const scale = full.width / (maxX - minX || 1);
   const x1 = Math.max(r.x, minX), y1 = Math.max(r.y, minY), x2 = Math.min(r.x + r.w, maxX), y2 = Math.min(r.y + r.h, maxY);
   const shown = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
@@ -73,13 +77,4 @@ async function toBase64(blob) {
   let bin = "";
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(bin);
-}
-
-/** The given elements (or a frame) as SVG text, fonts left out to keep it small. */
-export async function exportSvg(api, { ids, frame }) {
-  const want = new Set(ids);
-  const els = visible(api.getSceneElementsIncludingDeleted());
-  const exportingFrame = frame ? els.find((e) => e.id === frame && e.type === "frame") || null : null;
-  const svg = await exportToSvg({ elements: els.filter((e) => want.has(e.id)), appState: { ...api.getAppState(), exportBackground: true }, files: api.getFiles(), exportingFrame, skipInliningFonts: true });
-  return { svg: svg.outerHTML };
 }

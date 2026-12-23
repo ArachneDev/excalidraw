@@ -5,6 +5,8 @@ import { randomId } from "./scene.js";
 // EXCALIDRAW-INTERNAL: font ids and label sizing copy Excalidraw's; the e2e wrap checks catch drift.
 // Excalidraw 0.18.1 font ids -> CSS family names (packages/common FONT_FAMILY).
 export const FAMILY = { 1: "Virgil", 2: "Helvetica", 3: "Cascadia", 5: "Excalifont", 6: "Nunito", 7: "Lilita One", 8: "Comic Shanns", 9: "Liberation Sans" };
+// The font names Claude can set -> the same ids.
+const FONTS = { hand: 5, sans: 6, code: 8 };
 let measureCtx = null;
 export function measure(text, el) {
   measureCtx ??= document.createElement("canvas").getContext("2d");
@@ -65,7 +67,6 @@ export function refitLabel(scene, containerId, labelId) {
 }
 
 /** Text format fields Claude can set: size, font, alignment. A bare number is a font size. */
-const FONTS = { hand: 5, sans: 6, code: 8 };
 function formatOf(fmt) {
   const f = typeof fmt === "number" ? { fontSize: fmt } : fmt || {};
   const o = {};

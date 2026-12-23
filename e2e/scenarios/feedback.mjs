@@ -45,6 +45,21 @@ export default async function ({ op, stored, check, OUT, path }) {
   const g = byId();
   check("group: two groups in one call", g.get("zb").groupIds.at(-1) === g.get("zl").groupIds.at(-1) && g.get("re").groupIds.at(-1) !== g.get("zb").groupIds.at(-1), r.message);
 
+  // group addTo: join the existing group, no new wrapper; links on update stay inside it.
+  await op("add", { elements: [{ id: "gx", type: "rectangle", x: 3000, y: 600, width: 120, height: 60, label: "Extra" }] });
+  const before = byId().get("zb").groupIds.length;
+  r = await op("group", { ids: ["gx"], addTo: "zb" });
+  const gb = byId();
+  check("group addTo: joins the group, no new wrapper", gb.get("gx").groupIds.at(-1) === gb.get("zb").groupIds.at(-1) && gb.get("zb").groupIds.length === before, r.message || r.error);
+  r = await op("update", { changes: [{ id: "zb", links: [{ url: "https://example.net/c", label: "C" }] }] });
+  const ub = byId(), chip = ub.get("zb-link-1");
+  check("update links: chip in the card's groups", chip?.link === "https://example.net/c" && chip.groupIds.slice(1).join() === ub.get("zb").groupIds.slice(1).join() && chip.groupIds[0] === ub.get("zb").groupIds[0], JSON.stringify([chip?.groupIds, ub.get("zb").groupIds]));
+  r = await op("update", { changes: [{ id: "zb", links: [{ url: "https://example.net/d" }, { url: "https://example.net/e" }] }] });
+  const ub2 = byId();
+  check("update links: replaced, same inner group", ub2.get("zb-link-2")?.link === "https://example.net/e" && ub2.get("zb-link-1").link === "https://example.net/d" && ub2.get("zb").groupIds.length === ub.get("zb").groupIds.length);
+  r = await op("update", { changes: [{ id: "zb", links: [] }] });
+  check("update links: [] removes them", !byId().get("zb-link-1") && byId().get("zb").groupIds.length === before, JSON.stringify(byId().get("zb").groupIds));
+
   // screenshot: only the region, even when a long element crosses it
   r = await op("add", { elements: [{ id: "fb-long", type: "text", x: 3500, y: 0, text: Array.from({ length: 80 }, (_, i) => `Line ${i} of a long text`).join("\n") }] });
   check("screenshot: long text added", !r.error && r.errors.length === 0, JSON.stringify(r.error || r.errors || r.created));

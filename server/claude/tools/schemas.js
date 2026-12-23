@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const point = z.tuple([z.number(), z.number()]);
 const color = z.string().regex(/^(#[0-9a-fA-F]{3,8}|transparent)$/);
+const links = z.array(z.object({ url: z.string().max(2000), label: z.string().max(60).optional() })).max(30).optional();
 
 // Fields add_elements and update_elements share.
 const look = {
@@ -37,8 +38,7 @@ export const elementSchema = z.object({
   ...look,
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
   link: z.string().max(2000).optional(),
-  links: z.array(z.object({ url: z.string().max(2000), label: z.string().max(60).optional() })).max(30).optional()
-    .describe("More links than the one link an element can hold: drawn as small linked chips under it, grouped with it"),
+  links: links.describe("More links than the one link an element holds: small linked chips under it (ids <id>-link-1, …), grouped with it inside any group it is in"),
   source: z.string().max(500).optional().describe("Note path or URL this element is based on"),
 });
 
@@ -51,6 +51,7 @@ export const changeSchema = z.object({
   height: z.number().positive().optional(),
   ...look,
   name: z.string().max(200).optional().describe("New title of a frame"),
+  links: links.describe("Replace the element's link chips (made by links on add_elements, or new ones); [] removes them"),
   layer: z.enum(["front", "back"]).optional().describe("Bring to the front or send to the back (a frame moves with its contents)"),
   frame: z.string().nullable().optional(),
   link: z.string().max(2000).nullable().optional(),

@@ -21,7 +21,7 @@ export function add(api, { elements }) {
       }
       setFrame(scene, scene.byId.get(s.id), s.frame);
       created.push(s.id);
-      if (s.links?.length) created.push(...linkChips(scene, scene.byId.get(s.id), s));
+      if (s.links?.length) created.push(...linkChips(scene, scene.byId.get(s.id), s.links, s.frame));
     } catch (err) {
       errors.push(err.message);
     }
@@ -91,6 +91,7 @@ export function update(api, { changes }) {
       if (c.frame === null) scene.update(el.id, { frameId: null });
       else setFrame(scene, scene.byId.get(el.id), c.frame);
     }
+    if (c.links) linkChips(scene, scene.byId.get(el.id), c.links, scene.byId.get(el.id).frameId);
     if (c.layer) toLayer(scene, scene.byId.get(el.id), c.layer);
     updated.push(el.id);
   }
@@ -126,29 +127,37 @@ function toLayer(scene, el, layer) {
 }
 
 /**
- * An element holds one link; more become small linked text chips in rows under it,
- * grouped with it so they move together. Ids are <id>-link-1, -2, …
+ * An element holds one link; more become small linked text chips in rows under it.
+ * Ids are <id>-link-1, -2, …; new chips replace the old ones (an empty list removes them).
+ * The chips share an inner group with the element and every group it is already in,
+ * so they move with it and no extra group wraps a grouped card.
  */
-function linkChips(scene, el, s) {
+function linkChips(scene, el, links, frame) {
+  const prefix = `${el.id}-link-`;
+  const old = scene.all.filter((e) => !e.isDeleted && e.id.startsWith(prefix) && /^\d+$/.test(e.id.slice(prefix.length)));
+  const oldGroup = old[0]?.groupIds?.[0];
+  for (const c of old) scene.update(c.id, { isDeleted: true });
+  const members = [el.id, ...(el.boundElements || []).filter((x) => x.type === "text").map((x) => x.id)];
+  const outer = (el.groupIds || []).filter((g) => g !== oldGroup);
+  if (!links.length) {
+    for (const id of members) { const cur = scene.byId.get(id); if (cur && oldGroup) scene.update(id, { groupIds: (cur.groupIds || []).filter((g) => g !== oldGroup) }); }
+    return [];
+  }
+  const gid = oldGroup || randomId();
   const b = bbox(el), gap = 8, maxW = Math.max(b.w, 240);
-  const gid = randomId();
   let x = b.x, y = b.y + b.h + gap, rowH = 0;
   const ids = [];
-  s.links.forEach((l, i) => {
+  links.forEach((l, i) => {
     let host = l.url;
     try { host = new URL(l.url).host.replace(/^www\./, ""); } catch { /* not a URL: show as given */ }
-    const id = `${s.id}-link-${i + 1}`;
-    if (scene.get(id)) throw new Error(`${id} already exists on the canvas; pick another id for ${s.id}`);
+    const id = `${prefix}${i + 1}`;
     const [chip] = convertOne({ id, type: "text", x, y, text: `↗ ${l.label || host}`, fontSize: 14, fontFamily: "sans", strokeColor: "#1971c2", link: l.url });
     if (x > b.x && x + chip.width > b.x + maxW) { x = b.x; y += rowH + 4; rowH = 0; }
-    scene.put({ ...chip, x, y });
-    if (s.frame) setFrame(scene, scene.byId.get(id), s.frame);
+    scene.put({ ...chip, x, y, groupIds: [gid, ...outer] });
+    if (frame) setFrame(scene, scene.byId.get(id), frame);
     x += chip.width + gap; rowH = Math.max(rowH, chip.height);
     ids.push(id);
   });
-  for (const id of [el.id, ...(el.boundElements || []).filter((x) => x.type === "text").map((x) => x.id), ...ids]) {
-    const cur = scene.byId.get(id);
-    if (cur) scene.update(id, { groupIds: [...(cur.groupIds || []), gid] });
-  }
+  if (!oldGroup) for (const id of members) { const cur = scene.byId.get(id); if (cur) scene.update(id, { groupIds: [gid, ...(cur.groupIds || [])] }); }
   return ids;
 }

@@ -96,10 +96,11 @@ export function drawTools(ctx, run) {
     ),
     tool(
       "group",
-      "Group elements so they move together, or ungroup them. ids makes one group; groups makes several in one call (a list of id lists).",
-      { ids: z.array(z.string()).min(1).max(200).optional(), groups: z.array(z.array(z.string()).min(1).max(200)).min(1).max(100).optional(), ungroup: z.boolean().optional() },
+      "Group elements so they move together, or ungroup them. ids makes one group; groups makes several in one call (a list of id lists); addTo (an element or group id) adds ids to that element's existing group instead of wrapping a new group around it.",
+      { ids: z.array(z.string()).min(1).max(200).optional(), groups: z.array(z.array(z.string()).min(1).max(200)).min(1).max(100).optional(), addTo: z.string().optional(), ungroup: z.boolean().optional() },
       async (args) => {
         if (!args.ids?.length === !args.groups?.length) return fail("Give either ids (one group) or groups (several).");
+        if (args.addTo && (args.groups || args.ungroup)) return fail("addTo works with ids only.");
         const res = await run("group", args);
         return text(res.message);
       },

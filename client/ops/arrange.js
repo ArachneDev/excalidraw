@@ -1,6 +1,6 @@
 // Ops that tidy elements: rows, columns, grids, alignment, groups.
 import { update } from "./edit.js";
-import { Scene, bbox, randomId } from "./scene.js";
+import { Scene, bbox, live, randomId } from "./scene.js";
 
 export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
   const scene = new Scene(api);
@@ -35,8 +35,9 @@ export function arrange(api, { ids, layout: kind, gap = 40, columns }) {
   return update(api, { changes });
 }
 
-export function group(api, { ids, groups, ungroup }) {
+export function group(api, { ids, groups, ungroup, addTo }) {
   const scene = new Scene(api);
+  if (addTo) return joinGroup(scene, ids || [], addTo);
   const sets = groups?.length ? groups : [ids || []];
   const made = [];
   let count = 0;
@@ -53,4 +54,20 @@ export function group(api, { ids, groups, ungroup }) {
     if (!ungroup && els.length) made.push(`${gid} (${els.length})`);
   }
   return { message: ungroup ? `Ungrouped ${count}.` : `Made ${made.length} group${made.length === 1 ? "" : "s"}: ${made.join(", ")}.`, elements: scene.commit() };
+}
+
+/** Add elements to the outermost group of addTo (an element id or a group id), without a new wrapping group. */
+function joinGroup(scene, ids, addTo) {
+  const target = scene.get(addTo);
+  const gid = target ? target.groupIds?.at(-1) : live(scene.all).some((e) => e.groupIds?.includes(addTo)) ? addTo : null;
+  if (!gid) throw new Error(target ? `${addTo} isn't in a group; group them with ids instead` : `${addTo} is neither an element nor a group`);
+  const holder = target || live(scene.all).find((e) => e.groupIds?.includes(addTo));
+  const outer = holder.groupIds.slice(holder.groupIds.indexOf(gid)); // that group and any it sits in
+  let n = 0;
+  for (const el of ids.map((id) => scene.get(id)).filter(Boolean)) {
+    const keep = (el.groupIds || []).filter((g) => !outer.includes(g));
+    for (const id of [el.id, scene.boundText(el)?.id].filter(Boolean)) scene.update(id, { groupIds: [...keep, ...outer] });
+    n++;
+  }
+  return { message: `Added ${n} to group ${gid}.`, elements: scene.commit() };
 }
